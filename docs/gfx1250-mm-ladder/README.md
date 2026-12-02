@@ -42,12 +42,15 @@ experiments remain local evidence; they do not enter the accepted ladder.
 ## Accepted stages
 
 Both AITER target ATTs are captured and analyzed in `reference.md`.
-Stage 0 is a correctness-verified control with three-process timing and both
-ATTs. It establishes the starting point; no optimization improvement is claimed. This table and `ledger.json` will grow with verified stages.
+Stage 0 is the validated one-stage control. Stage 1 enables two compiler
+stages and native asynchronous copies, improving both priority shapes with
+correctness, three-process timing and ATT evidence. The public default is
+stage 1. Three rejected experiments remain documented under `experiments/`. This table and `ledger.json` will grow with verified stages.
 
 | Stage | Commit | Change | Correctness | Input µs / TFLOP/s | Output µs / TFLOP/s | ATT justification |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0 | `8116d0e383` | gfx950-derived register control | Passed | 2791.42 / 1000.93 | 1478.23 / 840.05 | [Report](00-register-baseline.md) |
+| 1 | `b7b1b23d057` | Two-stage asynchronous copies | 48 cases + full shapes passed | 2145.47 / 1302.29 | 1004.94 / 1235.67 | [Report](01-two-stages.md) |
 
 ## Reports and plots
 

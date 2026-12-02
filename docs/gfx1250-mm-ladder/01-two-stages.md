@@ -121,8 +121,8 @@ rather than identifying the limiting resource.
 ## Source and evidence
 
 Branch: `mi450/flux2-gfx1250-mm-ladder`; baseline code commit:
-`8116d0e383a491ea50ba4e87e95b96bd965e8adc`. The stage commit is recorded in
-`ledger.json`. Compiler/upstream:
+`8116d0e383a491ea50ba4e87e95b96bd965e8adc`. Stage code commit: `b7b1b23d05783e55964a48746388fb2bb04e630a`,
+also recorded in `ledger.json`. Compiler/upstream:
 `c3d9acacf154a962410450c95059053eba385a6c`; AITER:
 `da5345189b300210f24b5668e4abdbacf2009946`; FlyDSL 0.5.3;
 Torch 2.12.0+rocm10.1.0; HIP 7.16.26385. The source manifest and wheel hash
