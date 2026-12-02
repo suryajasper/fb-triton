@@ -54,7 +54,6 @@ Four rejected/inconclusive experiments remain under `experiments/`.
 | 0 | `8116d0e383` | gfx950-derived register control | Passed | 2791.42 / 1000.93 | 1478.23 / 840.05 | [Report](00-register-baseline.md) |
 | 1 | `b7b1b23d057` | Two-stage asynchronous copies | 48 cases + full shapes passed | 2145.47 / 1302.29 | 1004.94 / 1235.67 | [Report](01-two-stages.md) |
 | 2 | `d4e919950ee` | Descriptor TDM loads | 114 cases + full shapes passed | 1973.32 / 1415.89 | 908.53 / 1366.80 | [Report](02-tdm-descriptors.md) |
-
 | 3 | `d2940d44c94` | 256-byte TDM rows | 168 cases + full shapes passed | 1936.95 / 1442.48 | 793.15 / 1565.64 | [Report](03-wide-k-panels.md) |
 
 ## Reports and plots
