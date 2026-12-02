@@ -42,7 +42,8 @@ class TDMPlan:
 
 
 TDM_PLAN = TDMPlan()
-DEFAULT_PLAN = TDM_PLAN
+WIDE_K_TDM_PLAN = TDMPlan(block_k=128)
+DEFAULT_PLAN = WIDE_K_TDM_PLAN
 
 
 @triton.jit
@@ -133,12 +134,17 @@ def tdm_supported(a, b):
 def launch_tdm(a, b, *, out=None, plan=TDM_PLAN, allow_fallback=True):
     """Descriptor-load candidate; unsupported layouts use the verified control."""
     _validate(a, b, out)
-    if plan != TDM_PLAN:
-        raise InvalidInput("Only the fixed two-buffer TDM plan is currently supported")
+    if plan not in (TDM_PLAN, WIDE_K_TDM_PLAN):
+        raise InvalidInput("Only fixed two-buffer TDM plans are currently supported")
     if not tdm_supported(a, b):
         if not allow_fallback:
-            raise InvalidInput("TDM requires aligned K-contiguous A and physical [N,K] B, with K divisible by 64")
+            raise InvalidInput(f"TDM requires aligned K-contiguous A and physical [N,K] B, with K divisible by {plan.block_k}")
         return launch_register(a, b, out=out, plan=REGISTER_TWO_STAGE_PLAN)
+    if a.shape[1] % plan.block_k:
+        if not allow_fallback:
+            raise InvalidInput(f"TDM plan requires K divisible by {plan.block_k}")
+        # Retain accepted 64-wide TDM for aligned K that cannot use wide panels.
+        return launch_tdm(a, b, out=out, plan=TDM_PLAN, allow_fallback=False)
     if out is None:
         out = torch.empty((a.shape[0], b.shape[1]), device=a.device, dtype=a.dtype)
     from .gfx1250_tdm import launch

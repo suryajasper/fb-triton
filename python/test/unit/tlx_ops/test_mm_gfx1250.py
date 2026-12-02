@@ -2,7 +2,6 @@
 
 import pytest
 import torch
-from dataclasses import replace
 from triton._internal_testing import is_hip_cdna5
 from triton.tlx.ops import InvalidInput, mm
 
@@ -11,13 +10,15 @@ from mm_test_utils import run_mm_case
 pytestmark = pytest.mark.skipif(not is_hip_cdna5(), reason="Requires gfx1250")
 
 
-@pytest.fixture(autouse=True, params=[1, 2, "tdm"], ids=["baseline", "two-stages", "tdm"])
+@pytest.fixture(autouse=True, params=[1, 2, "tdm", "wide-k"], ids=["baseline", "two-stages", "tdm", "wide-k"])
 def register_plan(request, monkeypatch):
     from triton.tlx.ops.kernels.mm import gfx1250
-    monkeypatch.setattr(gfx1250, "DEFAULT_PLAN", gfx1250.TDM_PLAN if request.param == "tdm" else replace(gfx1250.BASELINE_PLAN, num_stages=request.param))
+    plans = {1: gfx1250.BASELINE_PLAN, 2: gfx1250.REGISTER_TWO_STAGE_PLAN,
+             "tdm": gfx1250.TDM_PLAN, "wide-k": gfx1250.WIDE_K_TDM_PLAN}
+    monkeypatch.setattr(gfx1250, "DEFAULT_PLAN", plans[request.param])
 
 
-@pytest.mark.parametrize("m,n,k", [(1, 1, 1), (17, 129, 65), (129, 257, 131), (256, 256, 128), (17, 129, 128), (129, 257, 256)])
+@pytest.mark.parametrize("m,n,k", [(1, 1, 1), (17, 129, 65), (129, 257, 131), (256, 256, 128), (17, 129, 128), (129, 257, 256), (129, 257, 192)])
 @pytest.mark.parametrize("a_column,b_column", [(False, False), (False, True), (True, False), (True, True)])
 def test_mm_tails_and_layouts(m, n, k, a_column, b_column):
     # Pad the leading dimension as well as testing both major orders.
@@ -83,5 +84,6 @@ def test_tdm_direct_dispatch_correctness(m, n, k):
     weight = torch.randint(-2, 3, (n, k), device="cuda").to(torch.bfloat16)
     b = weight.T
     assert gfx1250.tdm_supported(a, b)
-    out = gfx1250.launch_tdm(a, b, allow_fallback=False)
+    plan = gfx1250.DEFAULT_PLAN if isinstance(gfx1250.DEFAULT_PLAN, gfx1250.TDMPlan) else gfx1250.TDM_PLAN
+    out = gfx1250.launch_tdm(a, b, plan=plan, allow_fallback=False)
     torch.testing.assert_close(out, (a.float() @ b.float()).to(a.dtype), atol=0, rtol=0)

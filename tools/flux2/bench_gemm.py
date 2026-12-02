@@ -79,11 +79,11 @@ def main():
                                num_buffers=4,variant='compute_bound')}
         configs['tlx']=asdict(gfx1250.DEFAULT_PLAN)
         configs['tlx-baseline']=asdict(gfx1250.BASELINE_PLAN)
-        configs['tlx-candidate']=asdict(gfx1250.TDM_PLAN)
+        configs['tlx-candidate']=asdict(gfx1250.WIDE_K_TDM_PLAN)
         providers=args.order.split(',') if shape.flydsl_selected else ['torch-fallback']
         def call(provider):
             if provider=='tlx-baseline': return gfx1250.launch_register(a,b,plan=gfx1250.BASELINE_PLAN)
-            if provider=='tlx-candidate': return gfx1250.launch_tdm(a,b,allow_fallback=False)
+            if provider=='tlx-candidate': return gfx1250.launch_tdm(a,b,plan=gfx1250.WIDE_K_TDM_PLAN,allow_fallback=False)
             if provider=='tlx': return tlx_mm(a,b,space='heuristic')
             if provider=='tdm': return gemm_a16w16_tdm(a,b,bias=None,**configs['tdm'])
             if provider=='flydsl': return gemm_a16w16(a,weight,bias=None,dtype=torch.bfloat16,**configs['flydsl'])
