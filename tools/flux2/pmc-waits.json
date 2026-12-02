@@ -1,0 +1,13 @@
+{
+  "jobs": [
+    {
+      "pmc": [
+        "SQ_WAIT_ANY",
+        "SQ_WAVE_CYCLES",
+        "SQ_WAVES"
+      ],
+      "kernel_include_regex": "_register_kernel",
+      "kernel_iteration_range": "[7]"
+    }
+  ]
+}

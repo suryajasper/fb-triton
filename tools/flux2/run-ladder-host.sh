@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT=/home/sujasper/flux2-gemm-20261202
 CONTAINER=sujasper-flux2-gemm-20261202
 LABEL=${1:?unique run label}
-MODE=${2:?test, bench or att}
+MODE=${2:?test, bench, att, counters or calibrate}
 shift 2
 [[ "$LABEL" =~ ^[a-zA-Z0-9_-]+$ ]]
 test ! -e "$ROOT/results/$LABEL.log"
@@ -32,6 +32,13 @@ case "$MODE" in
         /opt/ladder-venv/bin/python /workspace/ladder-reference/reuse_profiler_sdk.py
         /workspace/ladder-source/tools/flux2/capture_gemm.py --provider tlx
         --manifest /workspace/ladder-manifest.json --output "/workspace/results/$LABEL-metadata.json" "$@");;
+    counters) CMD=("${BASE[@]}" /opt/venv/bin/rocprofv3
+        -i /workspace/ladder-reference/pmc-config.json --output-format csv --output-directory "/workspace/results/$LABEL" --
+        /opt/ladder-venv/bin/python /workspace/ladder-reference/reuse_profiler_sdk.py
+        /workspace/ladder-source/tools/flux2/capture_gemm.py
+        --manifest /workspace/ladder-manifest.json --output "/workspace/results/$LABEL-metadata.json" "$@");;
+    calibrate) CMD=("${BASE[@]}" /opt/ladder-venv/bin/python /workspace/calibrate.py
+        --output "/workspace/results/$LABEL.json" "$@");;
     *) exit 2;;
 esac
 bash "$ROOT/gpu_run.sh" -t 10m 0 "$ROOT/results/$LABEL.log" -- "${CMD[@]}"

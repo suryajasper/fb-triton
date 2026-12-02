@@ -2,12 +2,19 @@
 
 import pytest
 import torch
+from dataclasses import replace
 from triton._internal_testing import is_hip_cdna5
 from triton.tlx.ops import InvalidInput, mm
 
 from mm_test_utils import run_mm_case
 
 pytestmark = pytest.mark.skipif(not is_hip_cdna5(), reason="Requires gfx1250")
+
+
+@pytest.fixture(autouse=True, params=[1, 2], ids=["baseline", "two-stages"])
+def register_plan(request, monkeypatch):
+    from triton.tlx.ops.kernels.mm import gfx1250
+    monkeypatch.setattr(gfx1250, "DEFAULT_PLAN", replace(gfx1250.BASELINE_PLAN, num_stages=request.param))
 
 
 @pytest.mark.parametrize("m,n,k", [(1, 1, 1), (17, 129, 65), (129, 257, 131), (256, 256, 128)])

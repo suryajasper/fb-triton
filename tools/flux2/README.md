@@ -48,3 +48,32 @@ ATT analysis for both priority shapes and a documented justification. Retain
 failed and inconclusive experiments outside the accepted ledger. Commit and
 push each proven optimization to the user's fork before changing the next
 feature; an upstream PR requires separate authorization.
+
+The current public default is the validated two-stage register plan.
+`--order tdm,tlx-baseline,tlx-candidate` compares AITER, the frozen one-stage
+plan and the two-stage plan explicitly; the candidate label in saved runs
+identifies the stage under evaluation. Use `--order tdm,tlx` for the public
+operator. Record the plan and source snapshot for each new experiment.
+
+`run-ladder-host.sh` is the execution capsule for the stable single-GPU task
+host and its task-owned container. It requires the preinstalled host
+`require_idle.py` and health wrapper plus the pinned profile environment.
+Its `att` mode uses the workspace MI450 profiling skill and the process-only
+SDK loader repair from the saved reference capture. Its `counters` mode uses
+built-in events with no host MCGC writes. Copy `pmc-waits.json` to
+`/workspace/ladder-reference/pmc-config.json` in that environment. Native wait
+events currently return zero; retain this evidence and do not interpret it
+as absence of waits. For another host/device, prepare and verify its identity
+and execution capsule before running GPU work.
+
+`calibrate.py` independently measures a register-only dense-BF16 compute
+probe and a 1 GiB input / 1 GiB output copy, with exact arithmetic/copy
+correctness before timing. Run through the same idle/health wrapper:
+
+```bash
+bash run-ladder-host.sh unique-calibration-label calibrate
+```
+
+The compute probe includes load/store overhead and is a sustained reference,
+not an architectural maximum. Copy bandwidth uses logical read+write payload;
+actual HBM/cache service bytes and L2/LDS ceilings remain to be measured.

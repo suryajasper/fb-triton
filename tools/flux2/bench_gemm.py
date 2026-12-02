@@ -23,14 +23,16 @@ def main():
     parser.add_argument('--rounds', type=int, default=21)
     parser.add_argument('--manifest',type=Path,default=Path('/workspace/manifest.json'))
     args = parser.parse_args()
-    if set(args.order.split(',')) - {'tdm','flydsl','tlx'}:
-        parser.error('--order must contain only tdm, flydsl, tlx')
+    if set(args.order.split(',')) - {'tdm','flydsl','tlx','tlx-baseline','tlx-candidate'}:
+        parser.error('--order must contain only tdm, flydsl, tlx, tlx-baseline, tlx-candidate')
     if args.calls < 1 or args.rounds < 3:
         parser.error('Require positive calls and at least three samples')
     if Path('/home/sujasper/triton-optimization/fb-triton').exists():
         raise RuntimeError('Actual GPU benchmarking must run on an authorized remote MI450.')
     import torch
     import triton
+    from dataclasses import replace, asdict
+    from triton.tlx.ops.kernels.mm import gfx1250
     from triton.tlx.ops import mm as tlx_mm
     from aiter.ops.flydsl.gemm_a16w16_gfx1250 import gemm_a16w16
     from aiter.ops.flydsl.gemm_a16w16_tdm import gemm_a16w16_tdm
@@ -57,7 +59,7 @@ def main():
         physical_gpu=os.environ.get('BENCHMARK_PHYSICAL_GPU'), logical_gpu=0,
         gpu=str(props), compute_units=props.multi_processor_count, target=str(target),
         torch=torch.__version__,hip=torch.version.hip,triton=triton.__version__,triton_module=triton.__file__,
-        flydsl=metadata.version('flydsl'),source_commits=manifest['source_commits'],
+        flydsl=metadata.version('flydsl'),source_commits=manifest['source_commits'],source_manifest=manifest,
         calls_per_graph=args.calls,rounds=args.rounds,seed=42,
         timing='GPU events around hot HIP graphs, no cache flush, allocating public forward',
         cache_caveat='Same inputs and weights reused across replays; not a full-model weight rotation.',
@@ -75,8 +77,12 @@ def main():
                            m_waves=2,n_waves=4,group_m=4,interleave=True,split_k=1,layout='nt'),
                  'flydsl':dict(tile_m=tile_m,tile_n=256,tile_k=64,m_warp=2,n_warp=4,
                                num_buffers=4,variant='compute_bound')}
+        configs['tlx-baseline']=asdict(gfx1250.BASELINE_PLAN)
+        configs['tlx-candidate']=asdict(replace(gfx1250.BASELINE_PLAN,num_stages=2))
         providers=args.order.split(',') if shape.flydsl_selected else ['torch-fallback']
         def call(provider):
+            if provider=='tlx-baseline': return gfx1250.launch_register(a,b,plan=gfx1250.BASELINE_PLAN)
+            if provider=='tlx-candidate': return gfx1250.launch_register(a,b,plan=replace(gfx1250.BASELINE_PLAN,num_stages=2))
             if provider=='tlx': return tlx_mm(a,b,space='heuristic')
             if provider=='tdm': return gemm_a16w16_tdm(a,b,bias=None,**configs['tdm'])
             if provider=='flydsl': return gemm_a16w16(a,weight,bias=None,dtype=torch.bfloat16,**configs['flydsl'])

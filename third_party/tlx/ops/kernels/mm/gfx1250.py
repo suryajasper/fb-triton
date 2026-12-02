@@ -1,9 +1,10 @@
 """BF16 dense MM on gfx1250, starting from the gfx950 register template.
 
-The initial plan deliberately uses ordinary loads and a dot-plus-add reduction.
 The grouped tile mapping, clamped input tails, masked K tail and FP32 register
-accumulator follow gfx950._register_kernel_impl/_register_matmul_core. Keep
-architecture-specific pipeline experiments separate from this control.
+accumulator follow gfx950._register_kernel_impl/_register_matmul_core. The
+validated default uses two compiler stages, which enable gfx1250 asynchronous
+direct-to-LDS operand copies. BASELINE_PLAN retains the one-stage control for
+paired offline measurements. Neither path uses bias, split-K or repacking.
 """
 
 from dataclasses import dataclass
@@ -26,6 +27,7 @@ class RegisterPlan:
 
 
 BASELINE_PLAN = RegisterPlan()
+DEFAULT_PLAN = RegisterPlan(num_stages=2)
 
 
 @triton.jit
@@ -92,8 +94,8 @@ def _validate(a, b, out):
 def launch_register(a, b, *, out=None, plan=BASELINE_PLAN):
     """Explicit-plan entry point for correctness-gated offline experiments."""
     _validate(a, b, out)
-    if plan != BASELINE_PLAN:
-        raise InvalidInput("Only the unoptimized baseline plan is currently supported")
+    if plan not in (BASELINE_PLAN, RegisterPlan(num_stages=2)):
+        raise InvalidInput("Only one-stage and two-stage register plans are currently supported")
     m, k = a.shape
     n = b.shape[1]
     if out is None:
@@ -108,4 +110,4 @@ def launch_register(a, b, *, out=None, plan=BASELINE_PLAN):
 def mm(a, b, *, out=None, space="heuristic", invariance=None, b_static=False):
     if space != "heuristic" or (invariance is not None and invariance.needs_bitwise()):
         raise InvalidInput("gfx1250 mm currently supports heuristic space without an invariance specification")
-    return launch_register(a, b, out=out)
+    return launch_register(a, b, out=out, plan=DEFAULT_PLAN)

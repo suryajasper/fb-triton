@@ -14,7 +14,7 @@ def main():
     parser.add_argument('--case',choices=['single_input','single_output'],required=True)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--mode',choices=['symbol','att'],default='att')
-    parser.add_argument('--provider',choices=['tdm','tlx'],default='tdm')
+    parser.add_argument('--provider',choices=['tdm','tlx','tlx-candidate'],default='tdm')
     parser.add_argument('--manifest',type=Path,required=True)
     args=parser.parse_args()
     if Path('/home/sujasper/triton-optimization/fb-triton').exists():
@@ -38,8 +38,11 @@ def main():
     b=w.t()
     config=dict(block_m=256,block_n=256,block_k=128,stages=2,m_waves=2,n_waves=4,
                 group_m=4,interleave=True,split_k=1,layout='nt')
+    from dataclasses import replace
+    from triton.tlx.ops.kernels.mm import gfx1250
     from triton.tlx.ops import mm as tlx_mm
     def call():
+        if args.provider=='tlx-candidate': return gfx1250.launch_register(a,b,plan=replace(gfx1250.BASELINE_PLAN,num_stages=2))
         if args.provider=='tlx': return tlx_mm(a,b,space='heuristic')
         return gemm_a16w16_tdm(a,b,bias=None,**config)
     out=call();torch.cuda.synchronize()
