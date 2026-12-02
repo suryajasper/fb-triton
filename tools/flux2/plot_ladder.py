@@ -42,7 +42,12 @@ def main():
         ax.legend(loc="upper left")
         ax.grid(axis="y", alpha=.2)
         for ext in ("png", "svg"):
-            fig.savefig(args.output / f"{case}.{ext}", dpi=180)
+            destination = args.output / f"{case}.{ext}"
+            fig.savefig(destination, dpi=180)
+            if ext == "svg":
+                # Matplotlib emits trailing spaces inside multiline paths.
+                # Keep exported vector artifacts clean for repository checks.
+                destination.write_text("\n".join(line.rstrip() for line in destination.read_text().splitlines()) + "\n")
         plt.close(fig)
 
 
