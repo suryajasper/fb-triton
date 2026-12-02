@@ -1,7 +1,7 @@
 # Stage 0: correctness-verified register baseline
 
 Source: `third_party/tlx/ops/kernels/mm/gfx1250.py` on
-`mi450/flux2-gfx1250-mm-ladder`, based on upstream
+`gfx1250-flux2-tlx-dense-matmul`, based on upstream
 `c3d9acacf154a962410450c95059053eba385a6c`.
 
 This is a compact port of the gfx950 register core and grouped output-tile

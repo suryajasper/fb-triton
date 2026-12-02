@@ -8,7 +8,7 @@ against a fixed AITER target. Initial scope is BF16, batch1, 720p, TP1/SP1:
 | Single-stream input | 4112 × 55296 × 6144 | 48 |
 | Single-stream output | 4112 × 6144 × 24576 | 48 |
 
-Development branch: `mi450/flux2-gfx1250-mm-ladder` in the user's fork.
+Development branch: `gfx1250-flux2-tlx-dense-matmul` in the user's fork.
 Local worktree: `worktrees/flux2-gfx1250-mm-ladder`.
 Upstream control: `c3d9acacf154a962410450c95059053eba385a6c`.
 AITER target: `da5345189b300210f24b5668e4abdbacf2009946`, FlyDSL0.5.3,

@@ -120,7 +120,7 @@ rather than identifying the limiting resource.
 
 ## Source and evidence
 
-Branch: `mi450/flux2-gfx1250-mm-ladder`; baseline code commit:
+Branch: `gfx1250-flux2-tlx-dense-matmul`; baseline code commit:
 `8116d0e383a491ea50ba4e87e95b96bd965e8adc`. Stage code commit: `b7b1b23d05783e55964a48746388fb2bb04e630a`,
 also recorded in `ledger.json`. Compiler/upstream:
 `c3d9acacf154a962410450c95059053eba385a6c`; AITER:

@@ -1,5 +1,5 @@
 {
-  "branch": "mi450/flux2-gfx1250-mm-ladder",
+  "branch": "gfx1250-flux2-tlx-dense-matmul",
   "upstream_commit": "c3d9acacf154a962410450c95059053eba385a6c",
   "aiter_commit": "da5345189b300210f24b5668e4abdbacf2009946",
   "focus_shapes": [
