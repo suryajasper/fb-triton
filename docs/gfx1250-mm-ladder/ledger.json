@@ -132,6 +132,46 @@
         "single_input": 7.705146934455609,
         "single_output": 9.945214678563985
       }
+    },
+    {
+      "name": "3: wider K panels",
+      "kind": "optimization",
+      "commit": "d2940d44c94a857f954f82955d49b46ec9f63c6c",
+      "correctness": "passed",
+      "att_report": "03-wide-k-panels.md",
+      "benchmark_evidence": "data/flux2-gfx1250/mm-ladder/07-wide-k/r0/summary.json",
+      "results": {
+        "single_input": {
+          "processes": 3,
+          "median_us": 1936.9478225708008,
+          "process_min_us": 1922.3257064819336,
+          "process_max_us": 1938.1174087524414,
+          "process_medians_us": [
+            1936.9478225708008,
+            1922.3257064819336,
+            1938.1174087524414
+          ],
+          "useful_tflops": 1442.4810060539828,
+          "max_normalized_rms_error": 0.0016602802944490137
+        },
+        "single_output": {
+          "processes": 3,
+          "median_us": 793.1471824645996,
+          "process_min_us": 737.6562118530273,
+          "process_max_us": 796.9930171966553,
+          "process_medians_us": [
+            796.9930171966553,
+            737.6562118530273,
+            793.1471824645996
+          ],
+          "useful_tflops": 1565.6393250964165,
+          "max_normalized_rms_error": 0.0016599247688790283
+        }
+      },
+      "paired_latency_reduction_pct": {
+        "single_input": 1.3997293809278055,
+        "single_output": 13.014268722730515
+      }
     }
   ],
   "reference_report": "reference.md",

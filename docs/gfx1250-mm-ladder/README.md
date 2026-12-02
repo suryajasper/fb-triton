@@ -45,7 +45,9 @@ Both AITER target ATTs are captured and analyzed in `reference.md`.
 Stage 0 is the validated one-stage control. Stage 1 enables two compiler
 stages and native asynchronous copies, improving both priority shapes with
 correctness, three-process timing and ATT evidence. The public default is
-stage 2: descriptor TDM for aligned NT inputs, with stage 1 fallback. Three rejected experiments remain documented under `experiments/`. This table and `ledger.json` will grow with verified stages.
+stage 3: 128-wide K panels for aligned NT inputs, with stage-2 TDM for
+64-only K multiples and stage-1 register fallback for other layouts/tails.
+Four rejected/inconclusive experiments remain under `experiments/`.
 
 | Stage | Commit | Change | Correctness | Input µs / TFLOP/s | Output µs / TFLOP/s | ATT justification |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -53,10 +55,12 @@ stage 2: descriptor TDM for aligned NT inputs, with stage 1 fallback. Three reje
 | 1 | `b7b1b23d057` | Two-stage asynchronous copies | 48 cases + full shapes passed | 2145.47 / 1302.29 | 1004.94 / 1235.67 | [Report](01-two-stages.md) |
 | 2 | `d4e919950ee` | Descriptor TDM loads | 114 cases + full shapes passed | 1973.32 / 1415.89 | 908.53 / 1366.80 | [Report](02-tdm-descriptors.md) |
 
+| 3 | `d2940d44c94` | 256-byte TDM rows | 168 cases + full shapes passed | 1936.95 / 1442.48 | 793.15 / 1565.64 | [Report](03-wide-k-panels.md) |
+
 ## Reports and plots
 
 - `reference.md`: AITER correctness, timing, resource and ATT target evidence.
-- `stages/`: one report per accepted stage, including incremental and cumulative
+- Stage reports: one per accepted stage, including incremental and cumulative
   contributions and the commit that introduced it.
 - `experiments/`: measured rejected/inconclusive experiments and their reason.
 - `plots/`: one bar plot per focus shape. Bars show useful `2*M*N*K/t`

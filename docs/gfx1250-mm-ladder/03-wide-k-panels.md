@@ -93,7 +93,7 @@ Physical GPU0, PCI `0001:01:00.0`, on
 `c3d9acacf154a962410450c95059053eba385a6c`; AITER
 `da5345189b300210f24b5668e4abdbacf2009946`; FlyDSL 0.5.3; Torch
 2.12.0+rocm10.1.0; HIP 7.16.26385. Branch is
-`gfx1250-flux2-tlx-dense-matmul`; exact code commit goes into the ledger.
+`gfx1250-flux2-tlx-dense-matmul`; code commit is `d2940d44c94a857f954f82955d49b46ec9f63c6c` (also in the ledger).
 
 Raw source/hash manifests, JUnit, samples, clean pre/post health checks,
 ATT/PMC evidence, instruction analyses/resources and cache archives are local
