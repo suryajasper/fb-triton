@@ -47,7 +47,7 @@ stages and native asynchronous copies, improving both priority shapes with
 correctness, three-process timing and ATT evidence. The public default is
 stage 3: 128-wide K panels for aligned NT inputs, with stage-2 TDM for
 64-only K multiples and stage-1 register fallback for other layouts/tails.
-Five rejected/inconclusive experiments remain under `experiments/`.
+Six rejected/inconclusive experiments remain under `experiments/`.
 
 | Stage | Commit | Change | Correctness | Input µs / TFLOP/s | Output µs / TFLOP/s | ATT justification |
 | --- | --- | --- | --- | --- | --- | --- |
