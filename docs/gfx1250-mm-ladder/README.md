@@ -56,6 +56,11 @@ Seven rejected/inconclusive experiments remain under `experiments/`.
 | 2 | `d4e919950ee` | Descriptor TDM loads | 114 cases + full shapes passed | 1973.32 / 1415.89 | 908.53 / 1366.80 | [Report](02-tdm-descriptors.md) |
 | 3 | `d2940d44c94` | 256-byte TDM rows | 168 cases + full shapes passed | 1936.95 / 1442.48 | 793.15 / 1565.64 | [Report](03-wide-k-panels.md) |
 
+Current experiment: [rolled register fragments](experiments/11-rolled-fragments.md).
+CPU-only compilation is complete; GPU correctness/timing/ATT are pending because
+the shared host repeatedly failed idle preflights. Candidate source stays local
+and uncommitted. It is excluded from the accepted ledger and plots.
+
 ## Reports and plots
 
 - `reference.md`: AITER correctness, timing, resource and ATT target evidence.
