@@ -38,11 +38,10 @@ def main():
     b=w.t()
     config=dict(block_m=256,block_n=256,block_k=128,stages=2,m_waves=2,n_waves=4,
                 group_m=4,interleave=True,split_k=1,layout='nt')
-    from dataclasses import replace
     from triton.tlx.ops.kernels.mm import gfx1250
     from triton.tlx.ops import mm as tlx_mm
     def call():
-        if args.provider=='tlx-candidate': return gfx1250.launch_register(a,b,plan=replace(gfx1250.BASELINE_PLAN,num_stages=2))
+        if args.provider=='tlx-candidate': return gfx1250.launch_tdm(a,b,allow_fallback=False)
         if args.provider=='tlx': return tlx_mm(a,b,space='heuristic')
         return gemm_a16w16_tdm(a,b,bias=None,**config)
     out=call();torch.cuda.synchronize()

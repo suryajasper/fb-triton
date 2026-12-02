@@ -49,9 +49,10 @@ failed and inconclusive experiments outside the accepted ledger. Commit and
 push each proven optimization to the user's fork before changing the next
 feature; an upstream PR requires separate authorization.
 
-The current public default is the validated two-stage register plan.
+The current public default is aligned NT descriptor TDM with two operand slots.
+Unsupported layouts/K tails retain the validated two-stage register plan.
 `--order tdm,tlx-baseline,tlx-candidate` compares AITER, the frozen one-stage
-plan and the two-stage plan explicitly; the candidate label in saved runs
+plan and the current explicit TDM candidate plan; the candidate label in saved runs
 identifies the stage under evaluation. Use `--order tdm,tlx` for the public
 operator. Record the plan and source snapshot for each new experiment.
 
@@ -77,3 +78,8 @@ bash run-ladder-host.sh unique-calibration-label calibrate
 The compute probe includes load/store overhead and is a sustained reference,
 not an architectural maximum. Copy bandwidth uses logical read+write payload;
 actual HBM/cache service bytes and L2/LDS ceilings remain to be measured.
+
+`snapshot_ladder.py OUTPUT --stage NAME` saves all relevant kernel/helper,
+test and harness files with their hashes and exact source/compiler identities.
+It refuses to overwrite an existing snapshot. Run it locally before copying
+an experiment to the target; include the new helper modules during installation.

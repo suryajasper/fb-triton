@@ -28,7 +28,7 @@ case "$MODE" in
         --manifest /workspace/ladder-manifest.json --output "/workspace/results/$LABEL.json" "$@");;
     att) CMD=("${BASE[@]}" bash /workspace/perfmon-skill/scripts/bench.sh --mode att
         --att-config /workspace/ladder-reference/att-config.json --output "/workspace/results/$LABEL"
-        --kernel-regex '_register_kernel' --iteration 7 --decoder /opt/venv/lib/python3.12/site-packages/_rocm_sdk_devel/lib --
+        --kernel-regex '_register_kernel|_tdm_kernel' --iteration 7 --decoder /opt/venv/lib/python3.12/site-packages/_rocm_sdk_devel/lib --
         /opt/ladder-venv/bin/python /workspace/ladder-reference/reuse_profiler_sdk.py
         /workspace/ladder-source/tools/flux2/capture_gemm.py --provider tlx
         --manifest /workspace/ladder-manifest.json --output "/workspace/results/$LABEL-metadata.json" "$@");;

@@ -11,13 +11,13 @@ from mm_test_utils import run_mm_case
 pytestmark = pytest.mark.skipif(not is_hip_cdna5(), reason="Requires gfx1250")
 
 
-@pytest.fixture(autouse=True, params=[1, 2], ids=["baseline", "two-stages"])
+@pytest.fixture(autouse=True, params=[1, 2, "tdm"], ids=["baseline", "two-stages", "tdm"])
 def register_plan(request, monkeypatch):
     from triton.tlx.ops.kernels.mm import gfx1250
-    monkeypatch.setattr(gfx1250, "DEFAULT_PLAN", replace(gfx1250.BASELINE_PLAN, num_stages=request.param))
+    monkeypatch.setattr(gfx1250, "DEFAULT_PLAN", gfx1250.TDM_PLAN if request.param == "tdm" else replace(gfx1250.BASELINE_PLAN, num_stages=request.param))
 
 
-@pytest.mark.parametrize("m,n,k", [(1, 1, 1), (17, 129, 65), (129, 257, 131), (256, 256, 128)])
+@pytest.mark.parametrize("m,n,k", [(1, 1, 1), (17, 129, 65), (129, 257, 131), (256, 256, 128), (17, 129, 128), (129, 257, 256)])
 @pytest.mark.parametrize("a_column,b_column", [(False, False), (False, True), (True, False), (True, True)])
 def test_mm_tails_and_layouts(m, n, k, a_column, b_column):
     # Pad the leading dimension as well as testing both major orders.
@@ -26,9 +26,10 @@ def test_mm_tails_and_layouts(m, n, k, a_column, b_column):
     run_mm_case("gfx1250", m, n, k, astrides, bstrides, "bf16", allow_decline=False)
 
 
+@pytest.mark.parametrize("k", [128, 131])
 @pytest.mark.parametrize("pattern", ["integer", "zero", "cancellation"])
-def test_mm_out_graph_and_stream(pattern):
-    m, n, k = 129, 257, 131
+def test_mm_out_graph_and_stream(pattern, k):
+    m, n = 129, 257
     a = torch.randint(-2, 3, (m, k), device="cuda").to(torch.bfloat16)
     b = torch.randint(-2, 3, (n, k), device="cuda").to(torch.bfloat16).T
     if pattern == "zero":
@@ -73,3 +74,14 @@ def test_mm_rejects_invalid_input(bad):
             mm(a[:0], b)
         else:
             mm(a, b, space="full")
+
+
+@pytest.mark.parametrize("m,n,k", [(1, 1, 128), (17, 129, 128), (129, 257, 256)])
+def test_tdm_direct_dispatch_correctness(m, n, k):
+    from triton.tlx.ops.kernels.mm import gfx1250
+    a = torch.randint(-2, 3, (m, k), device="cuda").to(torch.bfloat16)
+    weight = torch.randint(-2, 3, (n, k), device="cuda").to(torch.bfloat16)
+    b = weight.T
+    assert gfx1250.tdm_supported(a, b)
+    out = gfx1250.launch_tdm(a, b, allow_fallback=False)
+    torch.testing.assert_close(out, (a.float() @ b.float()).to(a.dtype), atol=0, rtol=0)

@@ -2,9 +2,10 @@
 
 The grouped tile mapping, clamped input tails, masked K tail and FP32 register
 accumulator follow gfx950._register_kernel_impl/_register_matmul_core. The
-validated default uses two compiler stages, which enable gfx1250 asynchronous
-direct-to-LDS operand copies. BASELINE_PLAN retains the one-stage control for
-paired offline measurements. Neither path uses bias, split-K or repacking.
+validated default uses descriptor TDM loads for aligned NT inputs. General
+strides and K tails retain the two-stage asynchronous-copy register path.
+BASELINE_PLAN retains the one-stage control for paired offline measurements.
+Neither path uses bias, split-K or repacking.
 """
 
 from dataclasses import dataclass
@@ -27,7 +28,21 @@ class RegisterPlan:
 
 
 BASELINE_PLAN = RegisterPlan()
-DEFAULT_PLAN = RegisterPlan(num_stages=2)
+REGISTER_TWO_STAGE_PLAN = RegisterPlan(num_stages=2)
+
+
+@dataclass(frozen=True)
+class TDMPlan:
+    block_m: int = 128
+    block_n: int = 128
+    block_k: int = 64
+    group_m: int = 4
+    num_warps: int = 4
+    buffers: int = 2
+
+
+TDM_PLAN = TDMPlan()
+DEFAULT_PLAN = TDM_PLAN
 
 
 @triton.jit
@@ -107,7 +122,32 @@ def launch_register(a, b, *, out=None, plan=BASELINE_PLAN):
     return out
 
 
+def tdm_supported(a, b):
+    k = a.shape[1]
+    return (a.stride(1) == b.stride(0) == 1 and k >= 128 and k % 64 == 0 and
+            a.stride(0) >= k and b.stride(1) >= k and
+            a.stride(0) % 8 == b.stride(1) % 8 == 0 and
+            a.data_ptr() % 16 == b.data_ptr() % 16 == 0)
+
+
+def launch_tdm(a, b, *, out=None, plan=TDM_PLAN, allow_fallback=True):
+    """Descriptor-load candidate; unsupported layouts use the verified control."""
+    _validate(a, b, out)
+    if plan != TDM_PLAN:
+        raise InvalidInput("Only the fixed two-buffer TDM plan is currently supported")
+    if not tdm_supported(a, b):
+        if not allow_fallback:
+            raise InvalidInput("TDM requires aligned K-contiguous A and physical [N,K] B, with K divisible by 64")
+        return launch_register(a, b, out=out, plan=REGISTER_TWO_STAGE_PLAN)
+    if out is None:
+        out = torch.empty((a.shape[0], b.shape[1]), device=a.device, dtype=a.dtype)
+    from .gfx1250_tdm import launch
+    return launch(a, b, out, plan)
+
+
 def mm(a, b, *, out=None, space="heuristic", invariance=None, b_static=False):
     if space != "heuristic" or (invariance is not None and invariance.needs_bitwise()):
         raise InvalidInput("gfx1250 mm currently supports heuristic space without an invariance specification")
+    if isinstance(DEFAULT_PLAN, TDMPlan):
+        return launch_tdm(a, b, out=out, plan=DEFAULT_PLAN)
     return launch_register(a, b, out=out, plan=DEFAULT_PLAN)
