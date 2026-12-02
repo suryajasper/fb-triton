@@ -20,7 +20,7 @@ posting, the same waits/barriers, FP32 accumulation and BF16 vector stores.
 The compiler and coexec policy are unchanged. The aligned 64-only K path and
 register fallback retain their previous schedules. Kernel code, tests, and
 benchmark/profiler utilities are under the dedicated branch; the stage's
-commit is recorded in `ledger.json`.
+commit is `9c80428376430fe01009cc8612c672d813bb1a3e` (also recorded in `ledger.json`).
 
 ## Roofline and work accounting
 

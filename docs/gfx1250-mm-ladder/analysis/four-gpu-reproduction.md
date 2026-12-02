@@ -153,12 +153,11 @@ across fewer CUs all warrant caution before assigning the remaining gap.
 
 ## Practical conclusion and evidence
 
-This host is useful for correctness, code development, ATT analysis and
-candidate/control measurements using fresh controls on the same device. Keep
-its results separate from the stable-host ladder; neither absolute latency
-nor the TLX/AITER ratio transfers directly. An improvement here still needs
-validation on the intended full-CU configuration before a claim about that
-configuration.
+The reproduction shows this host can execute correctly and produce repeatable
+measurements, but the user's subsequent policy reserves it for **development
+and correctness only when stable hardware is unavailable**. All further
+performance measurements, profiling, and promotion evidence use the stable
+host. Existing four-host results remain a separate historical reproduction.
 
 All evidence is local under
 `data/flux2-gfx1250/mm-ladder/18-four-gpu-reproduction/r0/`: `summary.json`,

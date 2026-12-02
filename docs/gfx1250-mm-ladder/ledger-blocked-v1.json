@@ -1,0 +1,188 @@
+{
+  "branch": "gfx1250-flux2-tlx-dense-matmul",
+  "upstream_commit": "c3d9acacf154a962410450c95059053eba385a6c",
+  "aiter_commit": "da5345189b300210f24b5668e4abdbacf2009946",
+  "focus_shapes": [
+    [
+      4112,
+      55296,
+      6144
+    ],
+    [
+      4112,
+      6144,
+      24576
+    ]
+  ],
+  "reference_status": "Both priority ATTs collected, correctness verified, decoded and analyzed",
+  "accepted_stages": [
+    {
+      "name": "0: register baseline",
+      "kind": "control",
+      "commit": "8116d0e383a491ea50ba4e87e95b96bd965e8adc",
+      "correctness": "passed",
+      "att_report": "00-register-baseline.md",
+      "benchmark_evidence": "data/flux2-gfx1250/mm-ladder/00-register-baseline/summary.json",
+      "results": {
+        "single_input": {
+          "processes": 3,
+          "median_us": 2791.4249420166016,
+          "process_min_us": 2785.8654022216797,
+          "process_max_us": 2792.3383712768555,
+          "process_medians_us": [
+            2792.3383712768555,
+            2785.8654022216797,
+            2791.4249420166016
+          ],
+          "useful_tflops": 1000.9262300843134,
+          "max_normalized_rms_error": 0.0016602802944490137
+        },
+        "single_output": {
+          "processes": 3,
+          "median_us": 1478.2279968261719,
+          "process_min_us": 1477.955436706543,
+          "process_max_us": 1479.9506187438965,
+          "process_medians_us": [
+            1477.955436706543,
+            1479.9506187438965,
+            1478.2279968261719
+          ],
+          "useful_tflops": 840.0479642667896,
+          "max_normalized_rms_error": 0.0016599247688790283
+        }
+      }
+    },
+    {
+      "name": "1: async copies",
+      "kind": "optimization",
+      "commit": "b7b1b23d05783e55964a48746388fb2bb04e630a",
+      "correctness": "passed",
+      "att_report": "01-two-stages.md",
+      "benchmark_evidence": "data/flux2-gfx1250/mm-ladder/04-two-stages/summary.json",
+      "results": {
+        "single_input": {
+          "processes": 3,
+          "median_us": 2145.4660415649414,
+          "process_min_us": 2136.019706726074,
+          "process_max_us": 2148.979949951172,
+          "process_medians_us": [
+            2148.979949951172,
+            2136.019706726074,
+            2145.4660415649414
+          ],
+          "useful_tflops": 1302.2860253420736,
+          "max_normalized_rms_error": 0.0016602802944490137
+        },
+        "single_output": {
+          "processes": 3,
+          "median_us": 1004.9435615539551,
+          "process_min_us": 1004.9375534057617,
+          "process_max_us": 1011.4250183105469,
+          "process_medians_us": [
+            1004.9375534057617,
+            1011.4250183105469,
+            1004.9435615539551
+          ],
+          "useful_tflops": 1235.6737900144547,
+          "max_normalized_rms_error": 0.0016599247688790283
+        }
+      },
+      "paired_latency_reduction_pct": {
+        "single_input": 23.074801484611708,
+        "single_output": 32.13103809218707
+      },
+      "counter_status": "Wave counts validated; native wait/cycle events returned zero, not used for causal claims"
+    },
+    {
+      "name": "2: TDM descriptors",
+      "kind": "optimization",
+      "commit": "d4e919950eed0a6cfdd47c4f323ce21528e04c2c",
+      "correctness": "passed",
+      "att_report": "02-tdm-descriptors.md",
+      "benchmark_evidence": "data/flux2-gfx1250/mm-ladder/05-tdm/r0/summary.json",
+      "results": {
+        "single_input": {
+          "processes": 3,
+          "median_us": 1973.324966430664,
+          "process_min_us": 1962.019920349121,
+          "process_max_us": 1974.165153503418,
+          "process_medians_us": [
+            1974.165153503418,
+            1962.019920349121,
+            1973.324966430664
+          ],
+          "useful_tflops": 1415.889674182649,
+          "max_normalized_rms_error": 0.0016602802944490137
+        },
+        "single_output": {
+          "processes": 3,
+          "median_us": 908.533763885498,
+          "process_min_us": 899.232006072998,
+          "process_max_us": 909.8152160644531,
+          "process_medians_us": [
+            909.8152160644531,
+            908.533763885498,
+            899.232006072998
+          ],
+          "useful_tflops": 1366.798317043615,
+          "max_normalized_rms_error": 0.0016599247688790283
+        }
+      },
+      "paired_latency_reduction_pct": {
+        "single_input": 7.705146934455609,
+        "single_output": 9.945214678563985
+      }
+    },
+    {
+      "name": "3: wider K panels",
+      "kind": "optimization",
+      "commit": "d2940d44c94a857f954f82955d49b46ec9f63c6c",
+      "correctness": "passed",
+      "att_report": "03-wide-k-panels.md",
+      "benchmark_evidence": "data/flux2-gfx1250/mm-ladder/07-wide-k/r0/summary.json",
+      "results": {
+        "single_input": {
+          "processes": 3,
+          "median_us": 1936.9478225708008,
+          "process_min_us": 1922.3257064819336,
+          "process_max_us": 1938.1174087524414,
+          "process_medians_us": [
+            1936.9478225708008,
+            1922.3257064819336,
+            1938.1174087524414
+          ],
+          "useful_tflops": 1442.4810060539828,
+          "max_normalized_rms_error": 0.0016602802944490137
+        },
+        "single_output": {
+          "processes": 3,
+          "median_us": 793.1471824645996,
+          "process_min_us": 737.6562118530273,
+          "process_max_us": 796.9930171966553,
+          "process_medians_us": [
+            796.9930171966553,
+            737.6562118530273,
+            793.1471824645996
+          ],
+          "useful_tflops": 1565.6393250964165,
+          "max_normalized_rms_error": 0.0016599247688790283
+        }
+      },
+      "paired_latency_reduction_pct": {
+        "single_input": 1.3997293809278055,
+        "single_output": 13.014268722730515
+      }
+    }
+  ],
+  "reference_report": "reference.md",
+  "reference": {
+    "single_input": {
+      "median_us": 1195.4137802124023,
+      "useful_tflops": 2337.274749567934
+    },
+    "single_output": {
+      "median_us": 549.903392791748,
+      "useful_tflops": 2258.182865815252
+    }
+  }
+}

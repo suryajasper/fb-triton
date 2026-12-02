@@ -73,6 +73,23 @@ Next: eight waves with coexec held equal, following
 [the sequential experiment order](analysis/next-experiments.md). The rolled-
 fragment probe remains parked in its saved source snapshot.
 
+## Uniform paired-v2 performance refresh
+
+These values use the same six-provider cohort, shared output storage, 24
+rounds and three independent processes. They are actual measured throughput;
+original proof evidence and results remain in `ledger-blocked-v1.json` and
+each stage report. AITER uses the same current cohort and is the plot's
+horizontal line. Output context sensitivity is described in stage 4.
+
+| Stage | Input µs / TFLOP/s | Output µs / TFLOP/s |
+| --- | ---: | ---: |
+| 0: register baseline | 2925.81 / 954.95 | 1505.20 / 825.00 |
+| 1: async copies | 2053.73 / 1360.46 | 997.44 / 1244.97 |
+| 2: TDM descriptors | 1940.35 / 1439.95 | 902.36 / 1376.15 |
+| 3: wider K panels | 1944.62 / 1436.79 | 741.71 / 1674.21 |
+| 4: XCD tile order | 1880.98 / 1485.40 | 738.04 / 1682.55 |
+| AITER TDM | 1161.96 / 2404.58 | 520.89 / 2383.95 |
+
 ## Reports and plots
 
 - `reference.md`: AITER correctness, timing, resource and ATT target evidence.
