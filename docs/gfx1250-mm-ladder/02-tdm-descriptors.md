@@ -90,7 +90,7 @@ zero despite valid ATT; do not use them for stall or utilization claims.
 Compiler/upstream `c3d9acacf154a962410450c95059053eba385a6c`; AITER
 `da5345189b300210f24b5668e4abdbacf2009946`, FlyDSL 0.5.3; Torch
 2.12.0+rocm10.1.0; HIP 7.16.26385. Branch:
-`gfx1250-flux2-tlx-dense-matmul`. The code commit is recorded in the ledger.
+`gfx1250-flux2-tlx-dense-matmul`. Code commit: `d4e919950eed0a6cfdd47c4f323ce21528e04c2c`, recorded in the ledger.
 Raw source manifests, JUnit, samples, health checks, both ATTs, instruction
 analyses/resources and cache archives are under
 `data/flux2-gfx1250/mm-ladder/05-tdm/`. Public-default validation has its own
