@@ -15,7 +15,44 @@
     ]
   ],
   "reference_status": "Both priority ATTs collected, correctness verified, decoded and analyzed",
-  "accepted_stages": [],
+  "accepted_stages": [
+    {
+      "name": "0: register baseline",
+      "kind": "control",
+      "commit": "8116d0e383a491ea50ba4e87e95b96bd965e8adc",
+      "correctness": "passed",
+      "att_report": "00-register-baseline.md",
+      "benchmark_evidence": "data/flux2-gfx1250/mm-ladder/00-register-baseline/summary.json",
+      "results": {
+        "single_input": {
+          "processes": 3,
+          "median_us": 2791.4249420166016,
+          "process_min_us": 2785.8654022216797,
+          "process_max_us": 2792.3383712768555,
+          "process_medians_us": [
+            2792.3383712768555,
+            2785.8654022216797,
+            2791.4249420166016
+          ],
+          "useful_tflops": 1000.9262300843134,
+          "max_normalized_rms_error": 0.0016602802944490137
+        },
+        "single_output": {
+          "processes": 3,
+          "median_us": 1478.2279968261719,
+          "process_min_us": 1477.955436706543,
+          "process_max_us": 1479.9506187438965,
+          "process_medians_us": [
+            1477.955436706543,
+            1479.9506187438965,
+            1478.2279968261719
+          ],
+          "useful_tflops": 840.0479642667896,
+          "max_normalized_rms_error": 0.0016599247688790283
+        }
+      }
+    }
+  ],
   "reference_report": "reference.md",
   "reference": {
     "single_input": {

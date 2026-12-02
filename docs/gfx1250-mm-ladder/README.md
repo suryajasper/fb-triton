@@ -42,10 +42,12 @@ experiments remain local evidence; they do not enter the accepted ladder.
 ## Accepted stages
 
 Both AITER target ATTs are captured and analyzed in `reference.md`.
-No TLX stage has been accepted yet; the register baseline is under validation. This table and `ledger.json` will grow with verified stages.
+Stage 0 is a correctness-verified control with three-process timing and both
+ATTs. It establishes the starting point; no optimization improvement is claimed. This table and `ledger.json` will grow with verified stages.
 
 | Stage | Commit | Change | Correctness | Input µs / TFLOP/s | Output µs / TFLOP/s | ATT justification |
 | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `8116d0e383` | gfx950-derived register control | Passed | 2791.42 / 1000.93 | 1478.23 / 840.05 | [Report](00-register-baseline.md) |
 
 ## Reports and plots
 
