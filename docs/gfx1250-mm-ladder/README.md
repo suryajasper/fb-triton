@@ -1,0 +1,82 @@
+# FLUX.2 TLX gfx1250 dense-MM optimization ladder
+
+This directory records accepted, correctness-verified TLX optimization stages
+against a fixed AITER target. Initial scope is BF16, batch1, 720p, TP1/SP1:
+
+| Name | M × N × K | Calls per DiT forward |
+| --- | --- | ---: |
+| Single-stream input | 4112 × 55296 × 6144 | 48 |
+| Single-stream output | 4112 × 6144 × 24576 | 48 |
+
+Development branch: `mi450/flux2-gfx1250-mm-ladder` in the user's fork.
+Local worktree: `worktrees/flux2-gfx1250-mm-ladder`.
+Upstream control: `c3d9acacf154a962410450c95059053eba385a6c`.
+AITER target: `da5345189b300210f24b5668e4abdbacf2009946`, FlyDSL0.5.3,
+SGLang-selected BF16 TDM configuration. Kernel, compiler and measurement
+identities remain pinned within each comparison.
+
+## Promotion requirements
+
+A baseline checkpoint must first pass correctness and establish benchmark and
+ATT evidence. Every subsequent optimization changes one feature at a time.
+A stage is accepted only after:
+
+1. Full FP32-reference correctness, independent FP64 spot checks, and relevant
+   repository tests pass for both focus shapes and supported edge/layout cases.
+   Outputs must be finite, BF16, correctly shaped/strided, and graph/stream safe.
+   Failed correctness excludes a candidate regardless of its performance.
+2. Independent benchmark processes under the same device, cache, clock and
+   input/output contract show a discernible gain over the preceding accepted
+   TLX stage. Preserve individual samples, spread and regressions. AITER is a
+   fixed target, not the definition of a per-stage improvement.
+3. The stage has a valid raw ATT and decoded instruction statistics for both
+   focus shapes. Analysis explains the intended scheduling/data-path change,
+   resource use and observed stalls, with profiling limitations explicit.
+4. A readable report links source identity, correctness evidence, benchmark
+   evidence and ATT justification. Only then commit and push the proven stage.
+
+The user explicitly authorized pushes for each proven optimization in this
+ladder. No upstream PR or upstream push is authorized. Failed and inconclusive
+experiments remain local evidence; they do not enter the accepted ladder.
+
+## Accepted stages
+
+Both AITER target ATTs are captured and analyzed in `reference.md`.
+No TLX stage has been accepted yet; the register baseline is under validation. This table and `ledger.json` will grow with verified stages.
+
+| Stage | Commit | Change | Correctness | Input µs / TFLOP/s | Output µs / TFLOP/s | ATT justification |
+| --- | --- | --- | --- | --- | --- | --- |
+
+## Reports and plots
+
+- `reference.md`: AITER correctness, timing, resource and ATT target evidence.
+- `stages/`: one report per accepted stage, including incremental and cumulative
+  contributions and the commit that introduced it.
+- `experiments/`: measured rejected/inconclusive experiments and their reason.
+- `plots/`: one bar plot per focus shape. Bars show useful `2*M*N*K/t`
+  throughput for accepted stages; AITER is a horizontal line under the same
+  measurement policy. No unvalidated result is shown as a proven stage.
+- Raw artifacts: `data/flux2-gfx1250/mm-ladder/`, grouped by stage and run.
+
+## Measurement and interpretation
+
+Correctness, uninstrumented timing and profiling are separate executions.
+The host must be idle immediately before each GPU process, with physical PCI
+mapping recorded. Keep cleanup confined to task-owned process groups/containers.
+No reset/power cycle, host register write, or foreign process termination is
+part of this workflow.
+
+Use matched hot-graph and cold/rotating-weight measurements when evaluating
+cache-sensitive changes. Include output handling, split reductions and packing
+in complete-operator timing. Report useful versus issued matrix FLOPs and
+separate HBM, cache and LDS request/traffic models. Calibrate hardware ceilings
+independently; minimum tensor I/O is not kernel HBM traffic. Single-CU/SIMD ATT
+sample totals are not wall-time fractions, and profiler kernel-argument/ring
+changes can affect prologue stalls.
+
+The gfx950 operation is the source reference for the initial execution
+structure and contracts. Architecture enablement must replace MFMA-specific
+layouts with legal gfx1250 WMMA layouts. Progress through the HipKittens ladder
+as measured experiments: staged loads, independent LDS/register buffering,
+tiles, partition placement, TDM, split barriers, multicast, epilogues and wave
+occupancy. Preserve the valid Triton block programming model throughout.

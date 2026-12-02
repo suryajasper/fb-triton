@@ -1,0 +1,111 @@
+"""BF16 dense MM on gfx1250, starting from the gfx950 register template.
+
+The initial plan deliberately uses ordinary loads and a dot-plus-add reduction.
+The grouped tile mapping, clamped input tails, masked K tail and FP32 register
+accumulator follow gfx950._register_kernel_impl/_register_matmul_core. Keep
+architecture-specific pipeline experiments separate from this control.
+"""
+
+from dataclasses import dataclass
+
+import torch
+import triton
+import triton.language as tl
+
+from ..._catalog import InvalidInput
+
+
+@dataclass(frozen=True)
+class RegisterPlan:
+    block_m: int = 128
+    block_n: int = 128
+    block_k: int = 64
+    group_m: int = 4
+    num_warps: int = 4
+    num_stages: int = 1
+
+
+BASELINE_PLAN = RegisterPlan()
+
+
+@triton.jit
+def _grouped_tile(M: tl.constexpr, N: tl.constexpr, BM: tl.constexpr, BN: tl.constexpr, GM: tl.constexpr):
+    pid = tl.program_id(0)
+    grid_m = tl.cdiv(M, BM)
+    grid_n = tl.cdiv(N, BN)
+    width = GM * grid_n
+    group = pid // width
+    height = tl.minimum(grid_m - group * GM, GM)
+    return group * GM + pid % height, pid % width // height
+
+
+@triton.jit
+def _register_core(A, B, rows, cols, K: tl.constexpr,
+                   SAM: tl.constexpr, SAK: tl.constexpr, SBK: tl.constexpr, SBN: tl.constexpr,
+                   BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr):
+    kk = tl.arange(0, BK)
+    acc = tl.zeros((BM, BN), tl.float32)
+    for step in range(K // BK):
+        k = step * BK + kk
+        a = tl.load(A + rows[:, None] * SAM + k[None, :] * SAK)
+        b = tl.load(B + k[:, None] * SBK + cols[None, :] * SBN)
+        acc += tl.dot(a, b, allow_tf32=False, out_dtype=tl.float32)
+    if K % BK:
+        k = K // BK * BK + kk
+        a = tl.load(A + rows[:, None] * SAM + k[None, :] * SAK, k[None, :] < K, other=0)
+        b = tl.load(B + k[:, None] * SBK + cols[None, :] * SBN, k[:, None] < K, other=0)
+        acc += tl.dot(a, b, allow_tf32=False, out_dtype=tl.float32)
+    return acc
+
+
+@triton.jit
+def _register_kernel(A, B, C, M: tl.constexpr, N: tl.constexpr, K: tl.constexpr,
+                     SAM: tl.constexpr, SAK: tl.constexpr, SBK: tl.constexpr, SBN: tl.constexpr,
+                     SCM: tl.constexpr, SCN: tl.constexpr,
+                     BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr, GM: tl.constexpr):
+    pm, pn = _grouped_tile(M, N, BM, BN, GM)
+    rows = pm * BM + tl.arange(0, BM)
+    cols = pn * BN + tl.arange(0, BN)
+    # As in gfx950, edge rows/columns load coordinate zero and are not stored.
+    rm = tl.where(rows < M, rows, 0).to(tl.int64)
+    rn = tl.where(cols < N, cols, 0).to(tl.int64)
+    acc = _register_core(A, B, rm, rn, K, SAM, SAK, SBK, SBN, BM, BN, BK)
+    offsets = rows[:, None].to(tl.int64) * SCM + cols[None, :].to(tl.int64) * SCN
+    tl.store(C + offsets, acc, (rows[:, None] < M) & (cols[None, :] < N))
+
+
+def _validate(a, b, out):
+    if (a.ndim != 2 or b.ndim != 2 or a.shape[1] != b.shape[0] or
+            a.dtype != torch.bfloat16 or b.dtype != a.dtype or
+            a.device.type != "cuda" or b.device != a.device):
+        raise InvalidInput("gfx1250 mm requires matching BF16 CUDA matrices")
+    if min(*a.shape, *b.shape) <= 0 or any(s <= 0 for s in (*a.stride(), *b.stride())):
+        raise InvalidInput("gfx1250 mm requires positive dimensions and strides")
+    if out is not None:
+        if (out.shape != (a.shape[0], b.shape[1]) or out.dtype != a.dtype or out.device != a.device or
+                out.stride(1) != 1 or out.stride(0) < b.shape[1]):
+            raise InvalidInput("gfx1250 mm out requires BF16 [M,N] with non-overlapping row-major rows")
+        if torch._C._overlaps(out, a) or torch._C._overlaps(out, b):
+            raise InvalidInput("gfx1250 mm out must not overlap an input")
+
+
+def launch_register(a, b, *, out=None, plan=BASELINE_PLAN):
+    """Explicit-plan entry point for correctness-gated offline experiments."""
+    _validate(a, b, out)
+    if plan != BASELINE_PLAN:
+        raise InvalidInput("Only the unoptimized baseline plan is currently supported")
+    m, k = a.shape
+    n = b.shape[1]
+    if out is None:
+        out = torch.empty((m, n), device=a.device, dtype=a.dtype)
+    _register_kernel[(triton.cdiv(m, plan.block_m) * triton.cdiv(n, plan.block_n),)](
+        a, b, out, m, n, k, *a.stride(), *b.stride(), *out.stride(),
+        plan.block_m, plan.block_n, plan.block_k, plan.group_m,
+        num_warps=plan.num_warps, num_stages=plan.num_stages)
+    return out
+
+
+def mm(a, b, *, out=None, space="heuristic", invariance=None, b_static=False):
+    if space != "heuristic" or (invariance is not None and invariance.needs_bitwise()):
+        raise InvalidInput("gfx1250 mm currently supports heuristic space without an invariance specification")
+    return launch_register(a, b, out=out)

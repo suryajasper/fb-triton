@@ -248,6 +248,13 @@ CATALOG: tuple[OpSpec, ...] = (
         requires=frozenset(),
     ),
     OpSpec(
+        op="mm",
+        arch="gfx1250",
+        variant="register",
+        impl="triton.tlx.ops.kernels.mm.gfx1250:mm",
+        dtypes=_BF16,
+    ),
+    OpSpec(
         op="grouped_gemm",
         arch="sm100",
         variant="ws",

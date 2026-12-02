@@ -1,0 +1,30 @@
+{
+  "branch": "mi450/flux2-gfx1250-mm-ladder",
+  "upstream_commit": "c3d9acacf154a962410450c95059053eba385a6c",
+  "aiter_commit": "da5345189b300210f24b5668e4abdbacf2009946",
+  "focus_shapes": [
+    [
+      4112,
+      55296,
+      6144
+    ],
+    [
+      4112,
+      6144,
+      24576
+    ]
+  ],
+  "reference_status": "Both priority ATTs collected, correctness verified, decoded and analyzed",
+  "accepted_stages": [],
+  "reference_report": "reference.md",
+  "reference": {
+    "single_input": {
+      "median_us": 1195.4137802124023,
+      "useful_tflops": 2337.274749567934
+    },
+    "single_output": {
+      "median_us": 549.903392791748,
+      "useful_tflops": 2258.182865815252
+    }
+  }
+}
