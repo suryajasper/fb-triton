@@ -33,6 +33,7 @@ def main():
             tar.add(root / p, arcname=str(p))
     result = dict(stage=args.stage, branch=git("branch", "--show-current"),
                   source_commits=dict(upstream=ledger["upstream_commit"], compiler=ledger["upstream_commit"],
+                                      fetched_upstream=git("rev-parse", "upstream/main"),
                                       aiter=ledger["aiter_commit"], branch_parent=git("rev-parse", "HEAD")),
                   files=hashes, archive_sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
     manifest.write_text(json.dumps(result, indent=2) + "\n")

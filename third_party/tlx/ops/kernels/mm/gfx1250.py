@@ -39,18 +39,27 @@ class TDMPlan:
     group_m: int = 4
     num_warps: int = 4
     buffers: int = 2
+    xcd_swizzle: bool = False
 
 
 TDM_PLAN = TDMPlan()
 WIDE_K_TDM_PLAN = TDMPlan(block_k=128)
-DEFAULT_PLAN = WIDE_K_TDM_PLAN
+XCD_TDM_PLAN = TDMPlan(block_k=128, xcd_swizzle=True)
+DEFAULT_PLAN = XCD_TDM_PLAN
+# Explicit experimental selection; the public default changes only after proof.
+CANDIDATE_PLAN = XCD_TDM_PLAN
 
 
 @triton.jit
-def _grouped_tile(M: tl.constexpr, N: tl.constexpr, BM: tl.constexpr, BN: tl.constexpr, GM: tl.constexpr):
+def _grouped_tile(M: tl.constexpr, N: tl.constexpr, BM: tl.constexpr, BN: tl.constexpr, GM: tl.constexpr, XCD: tl.constexpr = False):
     pid = tl.program_id(0)
     grid_m = tl.cdiv(M, BM)
     grid_n = tl.cdiv(N, BN)
+    total = grid_m * grid_n
+    if XCD and total >= 256 and total % 8 == 0:
+        # AITER's tile permutation, followed by the same grouped-M mapping.
+        # This changes tile order, not physical workgroup affinity.
+        pid = (pid % 8) * (total // 8) + pid // 8
     width = GM * grid_n
     group = pid // width
     height = tl.minimum(grid_m - group * GM, GM)
@@ -134,7 +143,7 @@ def tdm_supported(a, b):
 def launch_tdm(a, b, *, out=None, plan=TDM_PLAN, allow_fallback=True):
     """Descriptor-load candidate; unsupported layouts use the verified control."""
     _validate(a, b, out)
-    if plan not in (TDM_PLAN, WIDE_K_TDM_PLAN):
+    if plan not in (TDM_PLAN, WIDE_K_TDM_PLAN, XCD_TDM_PLAN):
         raise InvalidInput("Only fixed two-buffer TDM plans are currently supported")
     if not tdm_supported(a, b):
         if not allow_fallback:

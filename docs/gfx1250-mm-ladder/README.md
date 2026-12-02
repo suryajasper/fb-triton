@@ -45,7 +45,8 @@ Both AITER target ATTs are captured and analyzed in `reference.md`.
 Stage 0 is the validated one-stage control. Stage 1 enables two compiler
 stages and native asynchronous copies, improving both priority shapes with
 correctness, three-process timing and ATT evidence. The public default is
-stage 3: 128-wide K panels for aligned NT inputs, with stage-2 TDM for
+stage 4: XCD-oriented tile order with 128-wide K panels for eligible aligned
+NT grids, stage-3 ordering for ineligible grids, and stage-2 TDM for
 64-only K multiples and stage-1 register fallback for other layouts/tails.
 Seven rejected/inconclusive experiments remain under `experiments/`.
 
@@ -56,10 +57,21 @@ Seven rejected/inconclusive experiments remain under `experiments/`.
 | 2 | `d4e919950ee` | Descriptor TDM loads | 114 cases + full shapes passed | 1973.32 / 1415.89 | 908.53 / 1366.80 | [Report](02-tdm-descriptors.md) |
 | 3 | `d2940d44c94` | 256-byte TDM rows | 168 cases + full shapes passed | 1936.95 / 1442.48 | 793.15 / 1565.64 | [Report](03-wide-k-panels.md) |
 
-Current experiment: [rolled register fragments](experiments/11-rolled-fragments.md).
-CPU-only compilation is complete; GPU correctness/timing/ATT are pending because
-the shared host repeatedly failed idle preflights. Candidate source stays local
-and uncommitted. It is excluded from the accepted ledger and plots.
+Stage 4 adds the [XCD tile permutation](04-xcd-permutation.md). The controlled
+three-provider hot comparison improves input/output 3.90% / 1.79%; the separate
+rotating-weight comparison improves 4.65% / 2.03%. All 230 cases, six hot passes,
+six rotating passes, six ATTs and public-default validation pass. Output gains
+are context-sensitive and nearly neutral in one uniform-ladder process.
+
+The table above preserves the original historical measurements. Current plots
+and `ledger.json` use one fresh paired-v2 cohort for all five accepted stages
+and AITER; `ledger-blocked-v1.json` preserves the prior ledger. No protocol is
+silently mixed into the plotted sequence. See the stage-4 report for timing
+policy, per-stage refreshed values and the preserved original proof evidence.
+
+Next: eight waves with coexec held equal, following
+[the sequential experiment order](analysis/next-experiments.md). The rolled-
+fragment probe remains parked in its saved source snapshot.
 
 ## Reports and plots
 

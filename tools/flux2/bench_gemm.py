@@ -21,10 +21,15 @@ def main():
     parser.add_argument('--order', default='tdm,tlx')
     parser.add_argument('--calls', type=int, default=5)
     parser.add_argument('--rounds', type=int, default=21)
+    parser.add_argument('--timing-protocol', choices=['blocked-v1','paired-v2'], default='paired-v2')
     parser.add_argument('--manifest',type=Path,default=Path('/workspace/manifest.json'))
     args = parser.parse_args()
-    if set(args.order.split(',')) - {'tdm','flydsl','tlx','tlx-baseline','tlx-candidate'}:
-        parser.error('--order must contain only tdm, flydsl, tlx, tlx-baseline, tlx-candidate')
+    accepted = {'tdm', 'flydsl', 'tlx', 'tlx-baseline', 'tlx-two-stages',
+                'tlx-tdm', 'tlx-wide-k', 'tlx-candidate'}
+    if set(args.order.split(',')) - accepted:
+        parser.error(f'--order must contain providers from {sorted(accepted)}')
+    if len(args.order.split(',')) != len(set(args.order.split(','))):
+        parser.error('Require unique providers')
     if args.calls < 1 or args.rounds < 3:
         parser.error('Require positive calls and at least three samples')
     if Path('/home/sujasper/triton-optimization/fb-triton').exists():
@@ -61,7 +66,9 @@ def main():
         torch=torch.__version__,hip=torch.version.hip,triton=triton.__version__,triton_module=triton.__file__,
         flydsl=metadata.version('flydsl'),source_commits=manifest['source_commits'],source_manifest=manifest,
         calls_per_graph=args.calls,rounds=args.rounds,seed=42,
-        timing='GPU events around hot HIP graphs, no cache flush, allocating public forward',
+        timing_protocol=args.timing_protocol,
+        timing=('GPU events around rotating hot HIP graphs, common preallocated C, one untimed replay before each sample'
+                if args.timing_protocol=='paired-v2' else 'GPU events around hot HIP graphs, no cache flush, allocating public forward'),
         cache_caveat='Same inputs and weights reused across replays; not a full-model weight rotation.',
         script_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         shape_script_sha256=hashlib.sha256(Path(__file__).with_name('gemm_shapes.py').read_bytes()).hexdigest(),
@@ -79,15 +86,21 @@ def main():
                                num_buffers=4,variant='compute_bound')}
         configs['tlx']=asdict(gfx1250.DEFAULT_PLAN)
         configs['tlx-baseline']=asdict(gfx1250.BASELINE_PLAN)
-        configs['tlx-candidate']=asdict(gfx1250.WIDE_K_TDM_PLAN)
+        configs['tlx-two-stages']=asdict(gfx1250.REGISTER_TWO_STAGE_PLAN)
+        configs['tlx-tdm']=asdict(gfx1250.TDM_PLAN)
+        configs['tlx-wide-k']=asdict(gfx1250.WIDE_K_TDM_PLAN)
+        configs['tlx-candidate']=asdict(gfx1250.CANDIDATE_PLAN)
         providers=args.order.split(',') if shape.flydsl_selected else ['torch-fallback']
-        def call(provider):
-            if provider=='tlx-baseline': return gfx1250.launch_register(a,b,plan=gfx1250.BASELINE_PLAN)
-            if provider=='tlx-candidate': return gfx1250.launch_tdm(a,b,plan=gfx1250.WIDE_K_TDM_PLAN,allow_fallback=False)
-            if provider=='tlx': return tlx_mm(a,b,space='heuristic')
-            if provider=='tdm': return gemm_a16w16_tdm(a,b,bias=None,**configs['tdm'])
-            if provider=='flydsl': return gemm_a16w16(a,weight,bias=None,dtype=torch.bfloat16,**configs['flydsl'])
-            return torch.nn.functional.linear(a,weight,bias=None)
+        def call(provider, out=None):
+            if provider=='tlx-baseline': return gfx1250.launch_register(a,b,out=out,plan=gfx1250.BASELINE_PLAN)
+            if provider=='tlx-two-stages': return gfx1250.launch_register(a,b,out=out,plan=gfx1250.REGISTER_TWO_STAGE_PLAN)
+            if provider=='tlx-tdm': return gfx1250.launch_tdm(a,b,out=out,plan=gfx1250.TDM_PLAN,allow_fallback=False)
+            if provider=='tlx-wide-k': return gfx1250.launch_tdm(a,b,out=out,plan=gfx1250.WIDE_K_TDM_PLAN,allow_fallback=False)
+            if provider=='tlx-candidate': return gfx1250.launch_tdm(a,b,out=out,plan=gfx1250.CANDIDATE_PLAN,allow_fallback=False)
+            if provider=='tlx': return tlx_mm(a,b,out=out,space='heuristic')
+            if provider=='tdm': return gemm_a16w16_tdm(a,b,out=out,bias=None,**configs['tdm'])
+            if provider=='flydsl': return gemm_a16w16(a,weight,y=out,bias=None,dtype=torch.bfloat16,**configs['flydsl'])
+            return torch.mm(a,b,out=out) if out is not None else torch.nn.functional.linear(a,weight,bias=None)
         row=dict(shape.record(),tile_m=tile_m,providers={},order=providers)
         outputs={}
         for provider in providers:
@@ -116,26 +129,53 @@ def main():
                 rms_error=rms,reference_rms=ref_rms,normalized_rms_error=nrmse,
                 scaled_max_error=scaled_peak,tolerance={'nrmse':.008,'scaled_peak':.02})
         del reference,error,ac,bc,expected64
-        for provider in providers:
-            for _ in range(5): call(provider)
-            torch.cuda.synchronize()
-            graph=torch.cuda.CUDAGraph()
-            with torch.cuda.graph(graph):
-                for _ in range(args.calls): graph_output=call(provider)
-            for _ in range(7): graph.replay()
-            torch.cuda.synchronize()
-            torch.testing.assert_close(graph_output,outputs[provider],atol=0,rtol=0)
-            start,end=[torch.cuda.Event(enable_timing=True) for _ in range(2)]
-            samples=[]
-            for _ in range(args.rounds):
-                start.record();graph.replay();end.record();end.synchronize()
-                samples.append(start.elapsed_time(end)*1000/args.calls)
-            median=statistics.median(samples)
-            row['providers'][provider].update(samples_us=samples,median_us=median,
-                useful_tflops=shape.useful_flops/median/1e6,
-                graph_correctness='bitwise equal to validated eager output')
-            print(f'{shape.name} {shape.m}x{shape.n}x{shape.k} {provider}: {median:.3f} us',flush=True)
-            del graph,graph_output
+        if args.timing_protocol == 'blocked-v1':
+            for provider in providers:
+                for _ in range(5): call(provider)
+                torch.cuda.synchronize()
+                graph=torch.cuda.CUDAGraph()
+                with torch.cuda.graph(graph):
+                    for _ in range(args.calls): graph_output=call(provider)
+                for _ in range(7): graph.replay()
+                torch.cuda.synchronize()
+                torch.testing.assert_close(graph_output,outputs[provider],atol=0,rtol=0)
+                start,end=[torch.cuda.Event(enable_timing=True) for _ in range(2)]
+                samples=[]
+                for _ in range(args.rounds):
+                    start.record();graph.replay();end.record();end.synchronize()
+                    samples.append(start.elapsed_time(end)*1000/args.calls)
+                median=statistics.median(samples)
+                row['providers'][provider].update(samples_us=samples,median_us=median,
+                    useful_tflops=shape.useful_flops/median/1e6,
+                    graph_correctness='bitwise equal to validated eager output')
+                print(f'{shape.name} {shape.m}x{shape.n}x{shape.k} {provider}: {median:.3f} us',flush=True)
+                del graph,graph_output
+        else:
+            from graph_timing import capture_graph, measure_graphs
+            destination=torch.empty((shape.m,shape.n),device=a.device,dtype=a.dtype)
+            graphs={}
+            for provider in providers:
+                graphs[provider]=capture_graph(torch,lambda provider=provider:call(provider,out=destination),
+                                               outputs[provider],args.calls)
+            samples,measurement_order=measure_graphs(torch,graphs,providers,args.calls,args.rounds)
+            row['measurement_order']=measurement_order
+            row['graph_output_contract']='common preallocated row-major BF16 C; same address for every provider'
+            for provider in providers:
+                # Recheck replay after switching between all providers.
+                graphs[provider].replay();torch.cuda.synchronize()
+                torch.testing.assert_close(destination,outputs[provider],atol=0,rtol=0)
+                values=samples[provider];median=statistics.median(values)
+                row['providers'][provider].update(samples_us=values,median_us=median,
+                    useful_tflops=shape.useful_flops/median/1e6,
+                    graph_correctness='bitwise equal to validated eager output before and after interleaved replay')
+                print(f'{shape.name} {shape.m}x{shape.n}x{shape.k} {provider}: {median:.3f} us',flush=True)
+            control = 'tlx' if 'tlx' in providers else 'tlx-wide-k'
+            if control in providers and 'tlx-candidate' in providers:
+                ratios=[c/t for c,t in zip(samples['tlx-candidate'],samples[control])]
+                row['candidate_control_provider']=control
+                row['candidate_control_round_ratios']=ratios
+                row['candidate_control_ratio_median']=statistics.median(ratios)
+            del graphs,destination
         report['results'].append(row)
         args.output.write_text(json.dumps(report,indent=2)+'\n')
         del a,b,weight,outputs

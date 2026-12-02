@@ -41,7 +41,7 @@ def main():
     from triton.tlx.ops.kernels.mm import gfx1250
     from triton.tlx.ops import mm as tlx_mm
     def call():
-        if args.provider=='tlx-candidate': return gfx1250.launch_tdm(a,b,plan=gfx1250.WIDE_K_TDM_PLAN,allow_fallback=False)
+        if args.provider=='tlx-candidate': return gfx1250.launch_tdm(a,b,plan=gfx1250.CANDIDATE_PLAN,allow_fallback=False)
         if args.provider=='tlx': return tlx_mm(a,b,space='heuristic')
         return gemm_a16w16_tdm(a,b,bias=None,**config)
     out=call();torch.cuda.synchronize()

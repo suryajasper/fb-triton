@@ -29,8 +29,9 @@ def main():
         ax.bar(range(len(values)), values, color="#377eb8")
         for i, value in enumerate(values):
             ax.text(i, value, f"{value:.0f}", ha="center", va="bottom")
+        reference_label = ledger.get("reference_label", "AITER TDM historical target")
         ax.axhline(target, color="#d62728", linestyle="--",
-                   label=f"AITER TDM historical target: {target:.0f} TFLOP/s")
+                   label=f"{reference_label}: {target:.0f} TFLOP/s")
         if values:
             ax.set_xticks(range(len(labels)), labels, rotation=20, ha="right")
         else:
@@ -39,6 +40,8 @@ def main():
         ax.set_ylim(0, max([target, *values]) * 1.2)
         ax.set_ylabel("Useful BF16 TFLOP/s (2MNK / latency)")
         ax.set_title(f"FLUX.2 {case.replace('_', ' ')} — {' × '.join(map(str, shape))}")
+        if ledger.get("measurement_label"):
+            fig.suptitle(ledger["measurement_label"], fontsize=10)
         ax.legend(loc="upper left")
         ax.grid(axis="y", alpha=.2)
         for ext in ("png", "svg"):

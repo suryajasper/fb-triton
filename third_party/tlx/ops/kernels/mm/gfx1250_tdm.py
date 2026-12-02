@@ -29,8 +29,8 @@ def _consume(a_buf, b_buf, slot, acc):
 @triton.jit
 def _tdm_kernel(A, B, C, M: tl.constexpr, N: tl.constexpr, K: tl.constexpr,
                 SAM: tl.constexpr, SBN: tl.constexpr, SCM: tl.constexpr,
-                BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr, GM: tl.constexpr):
-    pm, pn = _grouped_tile(M, N, BM, BN, GM)
+                BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr, GM: tl.constexpr, XCD: tl.constexpr):
+    pm, pn = _grouped_tile(M, N, BM, BN, GM, XCD)
     m, n = pm * BM, pn * BN
     a_desc = tl.make_tensor_descriptor(A, [M, K], [SAM, 1], [BM, BK])
     # B is the logical transpose view of physical [N,K] model weights.
@@ -62,6 +62,6 @@ def launch(a, b, out, plan):
     n = b.shape[1]
     _tdm_kernel[(triton.cdiv(m, plan.block_m) * triton.cdiv(n, plan.block_n),)](
         a, b, out, m, n, k, a.stride(0), b.stride(1), out.stride(0),
-        plan.block_m, plan.block_n, plan.block_k, plan.group_m,
+        plan.block_m, plan.block_n, plan.block_k, plan.group_m, plan.xcd_swizzle,
         num_warps=plan.num_warps, num_stages=1)
     return out
