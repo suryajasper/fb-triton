@@ -37,7 +37,8 @@ def _reference(q, k, v, cu_q, cu_k, causal, scale):
     return out
 
 
-def _check(lens_q, lens_k, causal, heads=1, kv_heads=None, dtype=torch.float16, sm_scale=None):
+def _check(lens_q, lens_k, causal, heads=1, kv_heads=None, dtype=torch.float16, sm_scale=None, max_seqlen_q=None,
+           max_seqlen_k=None):
     from triton.tlx.ops import flash_attn_varlen
 
     kv_heads = kv_heads or heads
@@ -45,7 +46,9 @@ def _check(lens_q, lens_k, causal, heads=1, kv_heads=None, dtype=torch.float16, 
     k = torch.randn(sum(lens_k), kv_heads, 128, device="cuda", dtype=dtype)
     v = torch.randn(sum(lens_k), kv_heads, 128, device="cuda", dtype=dtype)
     cu_q, cu_k = _cu(lens_q), _cu(lens_k)
-    out = flash_attn_varlen(q, k, v, cu_q, cu_k, max(lens_q), max(lens_k), sm_scale=sm_scale, causal=causal)
+    out = flash_attn_varlen(q, k, v, cu_q, cu_k,
+                            max(lens_q) if max_seqlen_q is None else max_seqlen_q,
+                            max(lens_k) if max_seqlen_k is None else max_seqlen_k, sm_scale=sm_scale, causal=causal)
     ref = _reference(q, k, v, cu_q, cu_k, causal, 128**-0.5 if sm_scale is None else sm_scale)
     assert out.dtype == dtype and out.shape == q.shape
     torch.testing.assert_close(out.float(), ref, **TOLERANCE[dtype])
@@ -85,6 +88,30 @@ def test_flash_attn_varlen_lengths(lens_q, lens_k, causal):
 def test_flash_attn_varlen_heads(heads, kv_heads, dtype):
     torch.manual_seed(20)
     _check([300, 700, 64], [300, 700, 64], True, heads=heads, kv_heads=kv_heads, dtype=dtype, sm_scale=0.05)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize("lens_q,lens_k,heads,kv_heads", [
+    ([257], [257], 1, 1),
+    ([1200], [1200], 1, 1),
+    ([512], [1024], 2, 1),
+    ([512], [512], 3, 3),
+    ([1984], [1984], 1, 1),
+    ([320, 1153], [768, 513], 2, 1),
+    ([512, 511], [512, 511], 1, 1),
+    ([1000, 999], [2000, 1999], 1, 1),
+])
+def test_flash_attn_varlen_joint_dispatch(lens_q, lens_k, heads, kv_heads, dtype):
+    """Dispatch boundaries, two-wave paths, GQA and nonuniform causal offsets."""
+    torch.manual_seed(20)
+    _check(lens_q, lens_k, True, heads=heads, kv_heads=kv_heads, dtype=dtype)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_flash_attn_varlen_loose_length_bounds(dtype):
+    """Length bounds inform dispatch but need not equal actual sequence lengths."""
+    torch.manual_seed(20)
+    _check([257], [513], True, dtype=dtype, max_seqlen_q=512, max_seqlen_k=1024)
 
 
 def test_flash_attn_varlen_split_plan():

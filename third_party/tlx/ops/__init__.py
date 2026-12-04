@@ -1675,8 +1675,8 @@ def flash_attn_varlen(q, k, v, cu_seqlens_q, cu_seqlens_k, max_seqlen_q, max_seq
     key/value rows ``cu_seqlens_k[b]:cu_seqlens_k[b + 1]``; both offset tensors
     are int32 ``(batch + 1,)``. ``max_seqlen_q`` must bound every query length
     (it sizes the grid); ``max_seqlen_k`` must bound every key length on sm100
-    (it sizes the backward grid) and is otherwise accepted for flash-attn API
-    parity. K/V may have fewer heads than Q (GQA) if they divide its head count.
+    (it sizes the backward grid) and gfx950 (it informs forward configuration
+    selection), and is otherwise accepted for flash-attn API parity. K/V may have fewer heads than Q (GQA) if they divide its head count.
     Causal masking is bottom-right aligned: query ``i`` sees keys
     ``j <= i + k_len - q_len``, and a query row that sees no key returns zeros.
     ``window_size=(left, right)`` (sm100 only) further limits query ``i`` to keys
@@ -1722,6 +1722,9 @@ def flash_attn_varlen(q, k, v, cu_seqlens_q, cu_seqlens_k, max_seqlen_q, max_seq
                       max_seqlen_k=int(max_seqlen_k), window_size=window_size)
         if window_size != (-1, -1):
             raise UnsupportedOp(f"tlx.ops.flash_attn_varlen does not support window_size on {spec.arch}")
+        if spec.arch == "gfx950":
+            return fn(q, k, v, cu_seqlens_q, cu_seqlens_k, int(max_seqlen_q), sm_scale, bool(causal),
+                      max_seqlen_k=int(max_seqlen_k))
         return fn(q, k, v, cu_seqlens_q, cu_seqlens_k, int(max_seqlen_q), sm_scale, bool(causal))
 
 

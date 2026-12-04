@@ -5,12 +5,12 @@ Q/K/V are packed ``(tokens, heads, 128)``; sequence ``b`` owns query rows
 ``cu_seqlens_k[b]:cu_seqlens_k[b + 1]``. Causal masking is bottom-right
 aligned: query row ``i`` of a sequence sees keys ``j <= i + k_len - q_len``.
 
-Workgroups use 64-row tiles by default and 32-row tiles for small causal grids
-with at least eight 64-row query blocks and fewer than one-eighth as many items
-as CUs. The 64-row path overlaps the masked tail with final unmasked PV;
-short 32-row chunks retain their independently measured pipeline. Short sequences
-give few tiles (B = 10 x 1000 tokens is 160 for 256 CUs), so the tiles stay small
-and the time is per-tile latency:
+The experimental host policy selects query tile size, wave layout and tail
+prefetch together from the split plan and uniform packed Q/KV metadata. It
+preserves the published policy for mixed lengths and uses M64 outside the
+modeled M32 region. M32 can use four waves [2, 2] or two waves [2, 1]. Tail prefetch overlaps the first
+masked K/V loads with the final unmasked PV computation. See the recorded
+MI350-family validation for the measured cases and remaining limitations.
 
 - Workgroups go round-robin to the 8 XCDs; each XCD gets a contiguous run of
   work items, so most tiles of a (sequence, head) share its K/V in that XCD's
@@ -63,13 +63,13 @@ COUNTER_ROWS = 16
 
 
 @triton.constexpr_function
-def _mma_layout(rows):
+def _mma_layout(rows, wave_n):
     assert rows in (32, 64)
     return tlx.amd_mfma_layout(
         version=4,
         instr_shape=[16, 16, 32],
         transposed=True,
-        warps_per_cta=[2, 2] if rows == 32 else [4, 1],
+        warps_per_cta=[2, wave_n] if rows == 32 else [4, 1],
     )
 
 
@@ -88,11 +88,10 @@ def _shared_layout(rows, head_dim):
 
 
 @triton.jit
-def _qk(q0, q1, q2, q3, k_slot, BLOCK_N: tl.constexpr):
+def _qk(q0, q1, q2, q3, k_slot, BLOCK_N: tl.constexpr, mma: tl.constexpr):
     # Q arrives as four 32-wide head-dim chunks: extract_slice on a
     # layout-pinned helper argument crashes the TLX fixup pass.
     BLOCK_M: tl.constexpr = q0.shape[0]
-    mma: tl.constexpr = _mma_layout(BLOCK_M)
     kl: tl.constexpr = tlx.dot_operand_layout(1, mma, k_width=8)
     n: tl.constexpr = k_slot.shape[0]
     s = tlx.zeros((BLOCK_M, BLOCK_N), tl.float32, layout=mma)
@@ -111,9 +110,7 @@ def _qk(q0, q1, q2, q3, k_slot, BLOCK_N: tl.constexpr):
 
 
 @triton.jit
-def _pv(p, v_slot, acc0, acc1, acc2, acc3):
-    BLOCK_M: tl.constexpr = p.shape[0]
-    mma: tl.constexpr = _mma_layout(BLOCK_M)
+def _pv(p, v_slot, acc0, acc1, acc2, acc3, mma: tl.constexpr):
     vl: tl.constexpr = tlx.dot_operand_layout(1, mma, k_width=4)
     n: tl.constexpr = v_slot.shape[0]
     p = tlx.require_layout(p, tlx.dot_operand_layout(0, mma, k_width=4), pin=False)
@@ -143,10 +140,9 @@ def _read_v(v_slot, col: tl.constexpr, mma: tl.constexpr):
 
 
 @triton.jit
-def _qk_interleaved(q0, q1, q2, q3, k_slot, v_src, v_dst, BLOCK_N: tl.constexpr):
+def _qk_interleaved(q0, q1, q2, q3, k_slot, v_src, v_dst, BLOCK_N: tl.constexpr, mma: tl.constexpr):
     # QK of the first key block, with the V(0) copy riding the first dot.
     BLOCK_M: tl.constexpr = q0.shape[0]
-    mma: tl.constexpr = _mma_layout(BLOCK_M)
     s = tlx.zeros((BLOCK_M, BLOCK_N), tl.float32, layout=mma)
     k0 = _read_k(k_slot, 0, mma)
     with tlx.warp_pipeline_stage("v_copy_read_k1", scope="intra_wave", pair=0):
@@ -167,13 +163,12 @@ def _qk_interleaved(q0, q1, q2, q3, k_slot, v_src, v_dst, BLOCK_N: tl.constexpr)
 
 @triton.jit
 def _qk_pv_interleaved(q0, q1, q2, q3, p, k_slot, v_slot, acc0, acc1, acc2, acc3, v_src, v_dst, k_src, k_dst,
-                       BLOCK_N: tl.constexpr):
+                       BLOCK_N: tl.constexpr, mma: tl.constexpr):
     # Interleave MFMAs, ds_reads and buffer_loads.
     # QK of the next key block and PV of the current one, each dot paired with
     # the LDS read of the operand the next dot needs; the next V and K copies
     # ride with the first two dots.
     BLOCK_M: tl.constexpr = q0.shape[0]
-    mma: tl.constexpr = _mma_layout(BLOCK_M)
     p = tlx.require_layout(p, tlx.dot_operand_layout(0, mma, k_width=4), pin=False)
     s = tlx.zeros((BLOCK_M, BLOCK_N), tl.float32, layout=mma)
     k0 = _read_k(k_slot, 0, mma)
@@ -283,7 +278,8 @@ def _flash_attn_varlen_fwd(Q, K, V, Out, CuQ, CuK, Part, Count, stride_qt, strid
                            stride_vh, stride_ot, stride_oh, qk_scale, H, kv_group, num_m_blocks, items_per_bh, n_items,
                            BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr, HEAD_DIM: tl.constexpr,
                            IS_CAUSAL: tl.constexpr, SPLIT: tl.constexpr, USE_I64_Q_OFFSETS: tl.constexpr = False,
-                           USE_I64_KV_OFFSETS: tl.constexpr = False, USE_I64_O_OFFSETS: tl.constexpr = False):
+                           USE_I64_KV_OFFSETS: tl.constexpr = False, USE_I64_O_OFFSETS: tl.constexpr = False,
+                           WAVE_N: tl.constexpr = 2, OVERLAP_TAIL: tl.constexpr = False):
     tl.static_assert(HEAD_DIM == 128)
     # The launcher sets these when a tensor's element offsets reach 2**31, where int32 offsets wrap.
     if USE_I64_Q_OFFSETS:
@@ -326,8 +322,7 @@ def _flash_attn_varlen_fwd(Q, K, V, Out, CuQ, CuK, Part, Count, stride_qt, strid
     if m_block * BLOCK_M >= q_len:
         return
 
-    mma: tl.constexpr = _mma_layout(BLOCK_M)
-    OVERLAP_TAIL: tl.constexpr = BLOCK_M == 64 and (SPLIT == 0 or SPLIT > 4)
+    mma: tl.constexpr = _mma_layout(BLOCK_M, WAVE_N)
     offs_m = m_block * BLOCK_M + tl.arange(0, BLOCK_M)
     offs_n = tl.arange(0, BLOCK_N)
     offs_d = tl.arange(0, HEAD_DIM)
@@ -396,7 +391,7 @@ def _flash_attn_varlen_fwd(Q, K, V, Out, CuQ, CuK, Part, Count, stride_qt, strid
         tlx.async_load_commit_group([tok_k])
         tlx.async_load_wait_group(1)
         tl.debug_barrier()
-        s = _qk_interleaved(q0, q1, q2, q3, tlx.local_view(k_buf, 0), vp, tlx.local_view(v_buf, 0), BLOCK_N)
+        s = _qk_interleaved(q0, q1, q2, q3, tlx.local_view(k_buf, 0), vp, tlx.local_view(v_buf, 0), BLOCK_N, mma)
         m_i, l_i, p, acc0, acc1, acc2, acc3 = _softmax(s, m_i, l_i, acc0, acc1, acc2, acc3, qk_scale,
                                                        Q.dtype.element_ty)
         for blk in tl.range(0, last, num_stages=1):
@@ -409,7 +404,7 @@ def _flash_attn_varlen_fwd(Q, K, V, Out, CuQ, CuK, Part, Count, stride_qt, strid
             s, acc0, acc1, acc2, acc3 = _qk_pv_interleaved(q0, q1, q2, q3, p, tlx.local_view(k_buf, nxt),
                                                            tlx.local_view(v_buf, cur), acc0, acc1, acc2, acc3, v_next,
                                                            tlx.local_view(v_buf, nxt), k_next,
-                                                           tlx.local_view(k_buf, cur), BLOCK_N)
+                                                           tlx.local_view(k_buf, cur), BLOCK_N, mma)
             m_i, l_i, p, acc0, acc1, acc2, acc3 = _softmax(s, m_i, l_i, acc0, acc1, acc2, acc3, qk_scale,
                                                            Q.dtype.element_ty)
         tlx.async_load_wait_group(0)
@@ -420,7 +415,7 @@ def _flash_attn_varlen_fwd(Q, K, V, Out, CuQ, CuK, Part, Count, stride_qt, strid
             tok_k = tlx.async_load(k_ptrs + full * k_step, tlx.local_view(k_buf, tail_slot), mask=tail_ok)
             tok_v = tlx.async_load(v_ptrs + full * v_step, tlx.local_view(v_buf, tail_slot), mask=tail_ok)
             tlx.async_load_commit_group([tok_k, tok_v])
-        acc0, acc1, acc2, acc3 = _pv(p, tlx.local_view(v_buf, last % 2), acc0, acc1, acc2, acc3)
+        acc0, acc1, acc2, acc3 = _pv(p, tlx.local_view(v_buf, last % 2), acc0, acc1, acc2, acc3, mma)
         tl.debug_barrier()
 
     for blk in tl.range(full, n_blocks, num_stages=1):
@@ -435,14 +430,14 @@ def _flash_attn_varlen_fwd(Q, K, V, Out, CuQ, CuK, Part, Count, stride_qt, strid
             tlx.async_load_commit_group([tok_k, tok_v])
         tlx.async_load_wait_group(0)
         tl.debug_barrier()
-        s = _qk(q0, q1, q2, q3, tlx.local_view(k_buf, slot), BLOCK_N)
+        s = _qk(q0, q1, q2, q3, tlx.local_view(k_buf, slot), BLOCK_N, mma)
         valid = cols[None, :] < k_len
         if IS_CAUSAL:
             valid = valid & (cols[None, :] <= offs_m[:, None] + causal_off)
         s = tl.where(valid, s, float("-inf"))
         m_i, l_i, p, acc0, acc1, acc2, acc3 = _softmax(s, m_i, l_i, acc0, acc1, acc2, acc3, qk_scale,
                                                        Q.dtype.element_ty)
-        acc0, acc1, acc2, acc3 = _pv(p, tlx.local_view(v_buf, slot), acc0, acc1, acc2, acc3)
+        acc0, acc1, acc2, acc3 = _pv(p, tlx.local_view(v_buf, slot), acc0, acc1, acc2, acc3, mma)
         tl.debug_barrier()
 
     if SPLIT > 0:
@@ -527,18 +522,71 @@ def _split_scratch(device, cus):
     return scratch
 
 
-def _launch_plan(bh, max_seqlen_q, cus, causal):
-    """Return the query tile size, tile count, and split plan."""
-    num_m_blocks = triton.cdiv(max_seqlen_q, BLOCK_M)
-    if causal and num_m_blocks >= 8 and bh * num_m_blocks < cus // 8:
-        small_blocks = triton.cdiv(max_seqlen_q, 32)
-        split, items_per_bh, max_splits = _split_plan(bh, small_blocks, cus)
-        return 32, small_blocks, split, items_per_bh, max_splits
-    split, items_per_bh, max_splits = _split_plan(bh, num_m_blocks, cus) if causal else (0, num_m_blocks, 1)
-    return BLOCK_M, num_m_blocks, split, items_per_bh, max_splits
+@functools.lru_cache(maxsize=256)
+def _key_span(q_len, k_len, block_m, block_n, split):
+    """Maximum key blocks per item and count of full-to-masked transitions.
+
+    Only used when host metadata identifies uniform packed sequences. This is
+    a work model, not a prediction of memory traffic or elapsed time.
+    """
+    longest = transitions = 0
+    for tile in range(triton.cdiv(q_len, block_m)):
+        hi = max(min(k_len, (tile + 1) * block_m + k_len - q_len), 0)
+        blocks = triton.cdiv(hi, block_n)
+        full = min(blocks, max(tile * block_m + k_len - q_len + 1, 0) // block_n)
+        parts = tile // split + 1 if split else 1
+        for part in range(parts):
+            lo, end = part * blocks // parts, (part + 1) * blocks // parts
+            cut = max(min(full, end), lo)
+            longest = max(longest, end - lo)
+            transitions += lo < cut < end
+    return longest, transitions
 
 
-def flash_attn_varlen(q, k, v, cu_seqlens_q, cu_seqlens_k, max_seqlen_q, sm_scale, causal):
+@functools.lru_cache(maxsize=256)
+def _launch_config(bh, max_q, max_k, cus, causal, uniform):
+    """Experimental joint M/wave/overlap policy; requires target validation."""
+    tiles64 = triton.cdiv(max_q, BLOCK_M)
+    split64, items64, maximum64 = _split_plan(bh, tiles64, cus) if causal else (0, tiles64, 1)
+    plan64 = (BLOCK_M, tiles64, split64, items64, maximum64)
+    overlap64 = split64 == 0 or split64 > 4
+    if not causal or max_q == 0:
+        return (*plan64, 1, overlap64)
+    if not uniform:
+        # Preserve the published policy when host metadata cannot describe the
+        # sequence distribution; a blanket M64 fallback can lose small-grid gains.
+        if tiles64 >= 8 and bh * tiles64 < cus // 8:
+            tiles32 = triton.cdiv(max_q, 32)
+            split32, items32, maximum32 = _split_plan(bh, tiles32, cus)
+            return (32, tiles32, split32, items32, maximum32, 2, False)
+        return (*plan64, 1, overlap64)
+    if split64 == 0:
+        return (*plan64, 1, overlap64)
+
+    n64 = BIG_BLOCK_N if 0 < split64 <= BIG_BLOCK_N_MAX_SPLIT else BLOCK_N
+    span64, transitions64 = _key_span(max_q, max_k, BLOCK_M, n64, split64)
+    # Short split chunks have little final-PV work to amortize the prefetch.
+    overlap64 = bool(transitions64 and (split64 == 0 or span64 >= 5))
+    tiles32 = triton.cdiv(max_q, 32)
+    split32, items32, maximum32 = _split_plan(bh, tiles32, cus)
+    n32 = BIG_BLOCK_N if 0 < split32 <= BIG_BLOCK_N_MAX_SPLIT else BLOCK_N
+    if tiles64 <= MIN_SPLIT or split32 == 0 or n32 != BIG_BLOCK_N or n64 != BIG_BLOCK_N:
+        return (*plan64, 1, overlap64)
+    span32, _ = _key_span(max_q, max_k, 32, n32, split32)
+    # Late N128 self-attention plans with short key spans retain the measured
+    # four-wave M32 baseline. This conservative region is empirically selected
+    # and requires independent boundary validation.
+    if bh == 1 and max_q == max_k and split32 >= 12 and span32 <= 3:
+        return (32, tiles32, split32, items32, maximum32, 2, False)
+    if span32 >= 2 * span64:
+        return (*plan64, 1, overlap64)
+    # Four waves distribute short single/dual-head chunks well. Two waves
+    # avoid the per-block cross-wave P exchange on longer/more numerous items.
+    wave_n = 2 if span32 <= 2 and bh <= 2 else 1
+    return (32, tiles32, split32, items32, maximum32, wave_n, False)
+
+
+def flash_attn_varlen(q, k, v, cu_seqlens_q, cu_seqlens_k, max_seqlen_q, sm_scale, causal, *, max_seqlen_k=None):
     """Launch the forward; inputs are validated by ``tlx.ops.flash_attn_varlen``."""
     heads, head_dim = q.shape[1], q.shape[2]
     if sm_scale is None:
@@ -546,7 +594,10 @@ def flash_attn_varlen(q, k, v, cu_seqlens_q, cu_seqlens_k, max_seqlen_q, sm_scal
     out = torch.empty_like(q)
     bh = (cu_seqlens_q.shape[0] - 1) * heads
     cus = _num_cus(q.device)
-    block_m, num_m_blocks, split, items_per_bh, max_splits = _launch_plan(bh, max_seqlen_q, cus, causal)
+    batch = cu_seqlens_q.shape[0] - 1
+    uniform = (max_seqlen_k is not None and q.shape[0] == batch * max_seqlen_q and k.shape[0] == batch * max_seqlen_k)
+    block_m, num_m_blocks, split, items_per_bh, max_splits, wave_n, overlap_tail = _launch_config(
+        bh, max_seqlen_q, max_seqlen_k, cus, causal, uniform)
     if bh * num_m_blocks == 0:
         return out
     part = count = None
@@ -572,6 +623,7 @@ def flash_attn_varlen(q, k, v, cu_seqlens_q, cu_seqlens_k, max_seqlen_q, sm_scal
                                  k_stride[0], k_stride[1], v_stride[0], v_stride[1], o_stride[0], o_stride[1],
                                  sm_scale * 1.4426950408889634, heads, heads // k.shape[1], num_m_blocks, items_per_bh,
                                  n_items, BLOCK_M=block_m, BLOCK_N=block_n, HEAD_DIM=head_dim, IS_CAUSAL=causal,
-                                 SPLIT=split, num_warps=NUM_WARPS, waves_per_eu=0, matrix_instr_nonkdim=16, kpack=1,
-                                 **i64)
+                                 SPLIT=split, WAVE_N=wave_n, OVERLAP_TAIL=overlap_tail,
+                                 num_warps=2 * wave_n if block_m == 32 else NUM_WARPS, waves_per_eu=0,
+                                 matrix_instr_nonkdim=16, kpack=1, **i64)
     return out
